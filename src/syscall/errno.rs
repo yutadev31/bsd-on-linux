@@ -1,6 +1,6 @@
 use nix::libc;
 
-use crate::syscall::SyscallResult;
+use crate::syscall::{SyscallResult, SyscallReturn};
 
 pub const EPERM: i32 = 1;
 pub const ENOENT: i32 = 2;
@@ -9,7 +9,10 @@ pub const ENOSYS: i32 = 78;
 
 pub fn from_linux(ret: u64) -> SyscallResult {
     if !(-4095..=-1).contains(&(ret as i64)) {
-        return Ok(ret);
+        return Ok(SyscallReturn {
+            rax: ret,
+            rdx: None,
+        });
     }
 
     let errno = -(ret as i32);

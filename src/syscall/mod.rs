@@ -10,4 +10,9 @@ pub struct Syscall {
     pub args: [u64; 6],
 }
 
-pub type SyscallResult = Result<u64, i32>;
+pub struct SyscallReturn {
+    pub rax: u64,
+    pub rdx: Option<u64>,
+}
+
+pub type SyscallResult = Result<SyscallReturn, i32>;

@@ -1,6 +1,6 @@
 use std::{
     ffi::{c_int, c_void},
-    sync::atomic::{AtomicU8, Ordering},
+    sync::atomic::{AtomicU8, AtomicUsize, Ordering},
 };
 
 use anyhow::anyhow;
@@ -16,6 +16,9 @@ use rustix::thread::{SysCallUserDispatchFastSwitch, enable_syscall_user_dispatch
 use crate::syscall::{Syscall, dispatch::dispatch};
 
 pub static SELECTOR: AtomicU8 = AtomicU8::new(0);
+
+static REGION_START: AtomicUsize = AtomicUsize::new(0);
+static REGION_SIZE: AtomicUsize = AtomicUsize::new(0);
 
 const REGISTERS: [i32; 6] = [REG_RDI, REG_RSI, REG_RDX, REG_R10, REG_R8, REG_R9];
 
@@ -38,13 +41,20 @@ extern "C" fn handler(_signal: c_int, info: *mut siginfo_t, context: *mut c_void
 
     let result = dispatch(syscall);
 
-    unsafe {
-        let uc = &mut *context.cast::<ucontext_t>();
+    let regs = &mut uc.uc_mcontext.gregs;
 
-        // TODO: 変換処理をちゃんとする
-        match result {
-            Ok(result) => uc.uc_mcontext.gregs[REG_RAX as usize] = result as i64,
-            Err(result) => uc.uc_mcontext.gregs[REG_RAX as usize] = result as i64,
+    match result {
+        Ok(value) => {
+            regs[REG_RAX as usize] = value.rax as i64;
+            regs[libc::REG_EFL as usize] &= !1;
+
+            if let Some(rdx) = value.rdx {
+                regs[REG_RDX as usize] = rdx as i64;
+            }
+        }
+        Err(errno) => {
+            regs[REG_RAX as usize] = errno as i64;
+            regs[libc::REG_EFL as usize] |= 1;
         }
     }
 
@@ -72,13 +82,20 @@ pub fn init_syscall_dispatch() -> anyhow::Result<()> {
 
     let start = restorer & !(page_size - 1);
 
-    let allowed_region = unsafe { std::slice::from_raw_parts(start as *const u8, page_size) };
+    REGION_START.store(start, Ordering::Relaxed);
+    REGION_SIZE.store(page_size, Ordering::Release);
 
-    unsafe {
-        enable_syscall_user_dispatch(&allowed_region, &SELECTOR)?;
-    }
-
+    enable_dispatch()?;
     Ok(())
+}
+
+// Linux resets syscall user dispatch in the child after fork.
+pub fn enable_dispatch() -> rustix::io::Result<()> {
+    let size = REGION_SIZE.load(Ordering::Acquire);
+    let start = REGION_START.load(Ordering::Relaxed);
+    let allowed_region = unsafe { std::slice::from_raw_parts(start as *const u8, size) };
+
+    unsafe { enable_syscall_user_dispatch(&allowed_region, &SELECTOR) }
 }
 
 fn get_signal_restorer() -> anyhow::Result<usize> {
