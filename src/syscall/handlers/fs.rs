@@ -453,3 +453,35 @@ pub fn chdir(args: [u64; 6]) -> SyscallResult {
 pub fn fchdir(args: [u64; 6]) -> SyscallResult {
     unsafe { linux::syscall(libc::SYS_fchdir, args) }
 }
+
+pub fn ioctl(mut args: [u64; 6]) -> SyscallResult {
+    // FreeBSD _IO, _IOR and _IOW encode direction and payload size.
+    let request = match args[1] {
+        0x2000_6601 => libc::FIOCLEX,
+        0x2000_6602 => libc::FIONCLEX,
+        0x4004_667f => libc::FIONREAD,
+        0x8004_667e => libc::FIONBIO,
+        0x4004_6677 => libc::TIOCOUTQ, // FIONWRITE
+        0x2000_740d => libc::TIOCEXCL,
+        0x2000_740e => libc::TIOCNXCL,
+        0x2000_7461 => {
+            args[2] = 0;
+            libc::TIOCSCTTY
+        }
+        0x4004_7463 => libc::TIOCGSID,
+        0x8008_7467 => libc::TIOCSWINSZ,
+        0x4008_7468 => libc::TIOCGWINSZ,
+        0x4004_7473 => libc::TIOCOUTQ,
+        0x8004_7476 => libc::TIOCSPGRP,
+        0x4004_7477 => libc::TIOCGPGRP,
+        _ => {
+            unsafe {
+                linux::syscall(libc::SYS_fcntl, [args[0], libc::F_GETFD as u64, 0, 0, 0, 0])?
+            };
+            return Err(libc::ENOTTY);
+        }
+    };
+
+    args[1] = request;
+    unsafe { linux::syscall(libc::SYS_ioctl, args) }
+}
