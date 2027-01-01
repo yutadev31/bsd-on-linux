@@ -32,6 +32,36 @@ pub fn close(args: [u64; 6]) -> SyscallResult {
     unsafe { linux::syscall(SYS_close, args) }
 }
 
+pub fn link(args: [u64; 6]) -> SyscallResult {
+    linkat([
+        libc::AT_FDCWD as u64,
+        args[0],
+        libc::AT_FDCWD as u64,
+        args[1],
+        flags::linkat::AT_SYMLINK_FOLLOW as u64,
+        0,
+    ])
+}
+
+pub fn symlink(args: [u64; 6]) -> SyscallResult {
+    unsafe { linux::syscall(libc::SYS_symlink, args) }
+}
+
+pub fn linkat(mut args: [u64; 6]) -> SyscallResult {
+    let [source_fd, _, target_fd, _, options, _] = &mut args;
+    *source_fd = flags::fstatat::dirfd_to_linux(*source_fd as i32) as u64;
+    *target_fd = flags::fstatat::dirfd_to_linux(*target_fd as i32) as u64;
+    *options = flags::linkat::to_linux(*options as u32)? as u64;
+
+    unsafe { linux::syscall(libc::SYS_linkat, args) }
+}
+
+pub fn symlinkat(mut args: [u64; 6]) -> SyscallResult {
+    args[1] = flags::fstatat::dirfd_to_linux(args[1] as i32) as u64;
+
+    unsafe { linux::syscall(libc::SYS_symlinkat, args) }
+}
+
 pub fn unlink(args: [u64; 6]) -> SyscallResult {
     unsafe { linux::syscall(libc::SYS_unlink, args) }
 }
