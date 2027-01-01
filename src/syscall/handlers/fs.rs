@@ -1,6 +1,9 @@
-use nix::libc::{SYS_read, SYS_write};
+use nix::libc::{SYS_open, SYS_read, SYS_write};
 
-use crate::syscall::{SyscallResult, linux};
+use crate::{
+    flags,
+    syscall::{SyscallResult, linux},
+};
 
 pub fn read(args: [u64; 6]) -> SyscallResult {
     unsafe { linux::syscall(SYS_read, args) }
@@ -8,4 +11,10 @@ pub fn read(args: [u64; 6]) -> SyscallResult {
 
 pub fn write(args: [u64; 6]) -> SyscallResult {
     unsafe { linux::syscall(SYS_write, args) }
+}
+
+pub fn open(mut args: [u64; 6]) -> SyscallResult {
+    args[1] = flags::open::to_linux(args[1] as u32)? as u64;
+
+    unsafe { linux::syscall(SYS_open, args) }
 }

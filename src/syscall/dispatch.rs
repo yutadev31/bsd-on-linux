@@ -2,7 +2,7 @@ use crate::syscall::{
     Syscall, SyscallResult,
     errno::ENOSYS,
     handlers,
-    numbers::{SYS_EXIT, SYS_FORK, SYS_READ, SYS_WRITE},
+    numbers::{SYS_EXIT, SYS_FORK, SYS_OPEN, SYS_READ, SYS_WRITE},
 };
 
 pub fn dispatch(syscall: Syscall) -> SyscallResult {
@@ -11,6 +11,7 @@ pub fn dispatch(syscall: Syscall) -> SyscallResult {
         SYS_FORK => handlers::process::fork(),
         SYS_READ => handlers::fs::read(syscall.args),
         SYS_WRITE => handlers::fs::write(syscall.args),
+        SYS_OPEN => handlers::fs::open(syscall.args),
         _ => Err(ENOSYS),
     }
 }

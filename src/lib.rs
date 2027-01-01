@@ -16,6 +16,7 @@ use crate::{
 };
 
 mod elf;
+mod flags;
 mod loader;
 mod syscall;
 
