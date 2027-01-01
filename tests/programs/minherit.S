@@ -1,6 +1,4 @@
-.bss
-status: .zero 4
-
+.include "child.inc"
 .include "mapping.inc"
 
     # minherit(mapping, 4096, INHERIT_ZERO)
@@ -9,7 +7,8 @@ status: .zero 4
     mov $3, %edx
     call_sys 250
 
-.include "child.inc"
+    fork_child
+    wait_for_child 0x2a00
 
 child:
     cmpb $0, (%r12)

@@ -9,6 +9,14 @@
     jne fail
 .endm
 
+.macro expect_error number, errno
+    mov $\number, %eax
+    syscall
+    jnc fail
+    cmp $\errno, %eax
+    jne fail
+.endm
+
 .macro close_fd fd
     mov \fd, %edi
     call_sys 6
