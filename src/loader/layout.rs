@@ -14,6 +14,7 @@ pub struct SegmentLayout {
     pub filesz: u64,
     pub memsz: u64,
 
+    pub align: u64,
     pub flags: u32,
 }
 
@@ -35,6 +36,11 @@ pub fn plan_segment_layouts<'a>(
     let layouts = program_headers
         .into_iter()
         .map(|ph| {
+            anyhow::ensure!(
+                ph.p_align <= 1 || ph.p_align.is_power_of_two(),
+                "Invalid PT_LOAD alignment"
+            );
+
             let end = ph
                 .p_vaddr
                 .checked_add(ph.p_memsz)
@@ -51,6 +57,7 @@ pub fn plan_segment_layouts<'a>(
                 filesz: ph.p_filesz,
                 memsz: ph.p_memsz,
 
+                align: ph.p_align.max(page_size),
                 flags: ph.p_flags,
             })
         })

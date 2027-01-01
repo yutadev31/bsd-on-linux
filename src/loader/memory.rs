@@ -60,23 +60,51 @@ pub fn map_segments(
         .context("Missing PT_LOAD")?;
     let len = NonZeroUsize::new(usize::try_from(end - start)?).context("Empty image")?;
 
+    let align = layouts
+        .iter()
+        .map(|layout| layout.align)
+        .max()
+        .context("Missing PT_LOAD")?;
+    let extra = usize::try_from(align - crate::page_size())?;
+    let reservation = len.checked_add(extra).context("Image size overflow")?;
+
     let addr = unsafe {
         mmap_anonymous(
             None,
-            len,
+            reservation,
             ProtFlags::PROT_NONE,
             MapFlags::MAP_PRIVATE | MapFlags::MAP_ANONYMOUS,
         )?
     };
 
-    let region = MappedRegion {
+    let mut region = MappedRegion {
         addr,
-        len: len.get(),
+        len: reservation.get(),
     };
-    let bias = (addr.as_ptr() as u64)
+    let raw_bias = (addr.as_ptr() as u64)
         .checked_sub(start)
         .context("Invalid load bias")?;
+    let padding = usize::try_from(raw_bias.wrapping_neg() & (align - 1))?;
+    let bias = raw_bias
+        .checked_add(padding as u64)
+        .context("Invalid load bias")?;
 
+    if padding > 0 {
+        unsafe {
+            munmap(region.addr, padding)?;
+            region.addr = region.addr.byte_add(padding);
+        }
+        region.len -= padding;
+    }
+
+    if region.len > len.get() {
+        unsafe {
+            munmap(region.addr.byte_add(len.get()), region.len - len.get())?;
+        }
+        region.len = len.get();
+    }
+
+    let addr = region.addr;
     for layout in layouts {
         let ptr = unsafe { addr.byte_add((layout.page_start - start) as usize) };
         unsafe {
@@ -245,6 +273,7 @@ mod tests {
             offset,
             filesz: 1,
             memsz: 1,
+            align: 4096,
             flags,
         }
     }
@@ -281,6 +310,17 @@ mod tests {
                 .context("Missing page")?;
             assert_eq!(mapping.split_whitespace().nth(1), Some(expected));
         }
+        Ok(())
+    }
+
+    #[test]
+    fn dynamic_bias_respects_largest_alignment() -> anyhow::Result<()> {
+        let mut layouts = [layout(4096, 0, PF_R), layout(8192, 0, PF_R)];
+        layouts[1].align = 2 * 1024 * 1024;
+        let (regions, bias) = map_segments(&layouts, true)?;
+        assert_eq!(bias % layouts[1].align, 0);
+        assert_eq!(regions[0].addr.as_ptr() as u64, bias + 4096);
+        assert_eq!(regions[0].len, 8192);
         Ok(())
     }
 }
