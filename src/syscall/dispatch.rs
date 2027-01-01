@@ -1,20 +1,6 @@
-use crate::syscall::{
-    Syscall, SyscallResult,
-    errno::ENOSYS,
-    handlers,
-    numbers::{
-        SYS___GETCWD, SYS___SYSCTL, SYS_ACCESS, SYS_CHDIR, SYS_CLOSE, SYS_COPY_FILE_RANGE, SYS_DUP,
-        SYS_DUP2, SYS_EXECVE, SYS_EXIT, SYS_FCHDIR, SYS_FCNTL, SYS_FORK, SYS_FSTAT, SYS_FSTATAT,
-        SYS_FTRUNCATE, SYS_GETDIRENTRIES, SYS_GETEGID, SYS_GETEUID, SYS_GETGID, SYS_GETPID,
-        SYS_GETPPID, SYS_GETRANDOM, SYS_GETRLIMIT, SYS_GETUID, SYS_IOCTL, SYS_ISSETUGID, SYS_LINK,
-        SYS_LINKAT, SYS_LPATHCONF, SYS_LSEEK, SYS_MINHERIT, SYS_MKDIR, SYS_MMAP, SYS_MPROTECT,
-        SYS_MUNMAP, SYS_OPEN, SYS_OPENAT, SYS_PIPE2, SYS_PREAD, SYS_PWRITE, SYS_READ, SYS_READLINK,
-        SYS_RENAME, SYS_RENAMEAT, SYS_RMDIR, SYS_SYMLINK, SYS_SYMLINKAT, SYS_THR_SELF, SYS_UNLINK,
-        SYS_UNLINKAT, SYS_WAIT4, SYS_WRITE, SYS_WRITEV,
-    },
-};
+use crate::syscall::{Syscall, SyscallResult, errno::ENOSYS, handlers, numbers::*};
 
-pub fn dispatch(syscall: Syscall) -> SyscallResult {
+pub fn dispatch(syscall: Syscall, mask: &mut nix::libc::sigset_t) -> SyscallResult {
     // Keep the match arms in ascending order by FreeBSD syscall number.
     // Implement syscall translation in syscall/handlers/.
     match syscall.number {
@@ -40,6 +26,7 @@ pub fn dispatch(syscall: Syscall) -> SyscallResult {
         SYS_GETUID => handlers::process::getuid(syscall.args),
         SYS_GETEUID => handlers::process::geteuid(syscall.args),
         SYS_GETEGID => handlers::process::getegid(syscall.args),
+        SYS_KILL => handlers::signal::kill(syscall.args),
         SYS_GETPPID => handlers::process::getppid(syscall.args),
         SYS_DUP => handlers::fs::dup(syscall.args),
         SYS_SYMLINK => handlers::fs::symlink(syscall.args),
@@ -50,13 +37,18 @@ pub fn dispatch(syscall: Syscall) -> SyscallResult {
         SYS_MPROTECT => handlers::memory::mprotect(syscall.args),
         SYS_FCNTL => handlers::fs::fcntl(syscall.args),
         SYS_DUP2 => handlers::fs::dup2(syscall.args),
+        SYS_GETTIMEOFDAY => handlers::time::gettimeofday(syscall.args),
         SYS_WRITEV => handlers::fs::writev(syscall.args),
         SYS_RENAME => handlers::fs::rename(syscall.args),
         SYS_GETRLIMIT => handlers::process::getrlimit(syscall.args),
         SYS___SYSCTL => handlers::process::sysctl(syscall.args),
         SYS_MINHERIT => handlers::memory::minherit(syscall.args),
+        SYS_CLOCK_GETTIME => handlers::time::clock_gettime(syscall.args),
+        SYS_NANOSLEEP => handlers::time::nanosleep(syscall.args),
         SYS_ISSETUGID => handlers::process::issetugid(),
         SYS___GETCWD => handlers::fs::getcwd(syscall.args),
+        SYS_SIGPROCMASK => handlers::signal::sigprocmask(syscall.args, mask),
+        SYS_SIGACTION => handlers::signal::sigaction(syscall.args),
         SYS_THR_SELF => handlers::process::thr_self(syscall.args),
         SYS_PREAD => handlers::fs::pread(syscall.args),
         SYS_PWRITE => handlers::fs::pwrite(syscall.args),

@@ -36,6 +36,7 @@ unsafe extern "C" {
 
 pub static SELECTOR: AtomicU8 = AtomicU8::new(0);
 
+pub(super) static RESTORER: AtomicUsize = AtomicUsize::new(0);
 static REGION_START: AtomicUsize = AtomicUsize::new(0);
 static REGION_SIZE: AtomicUsize = AtomicUsize::new(0);
 
@@ -58,7 +59,7 @@ extern "C" fn handler(_signal: c_int, info: *mut siginfo_t, context: *mut c_void
 
     let syscall = Syscall { number, args };
 
-    let result = dispatch(syscall);
+    let result = dispatch(syscall, &mut uc.uc_sigmask);
 
     let regs = &mut uc.uc_mcontext.gregs;
 
@@ -116,6 +117,7 @@ pub fn init_syscall_dispatch() -> anyhow::Result<()> {
 
     let restorer = get_signal_restorer()?;
 
+    RESTORER.store(restorer, Ordering::Relaxed);
     let page_size = crate::page_size() as usize;
 
     let start = restorer & !(page_size - 1);
