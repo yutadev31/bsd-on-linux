@@ -2,6 +2,7 @@ mod dispatch;
 mod errno;
 pub mod handler;
 mod handlers;
+mod linux;
 mod numbers;
 
 pub struct Syscall {

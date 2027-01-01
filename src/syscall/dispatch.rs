@@ -2,13 +2,14 @@ use crate::syscall::{
     Syscall, SyscallResult,
     errno::ENOSYS,
     handlers,
-    numbers::{SYS_EXIT, SYS_WRITE},
+    numbers::{SYS_EXIT, SYS_READ, SYS_WRITE},
 };
 
 pub fn dispatch(syscall: Syscall) -> SyscallResult {
     match syscall.number {
-        SYS_WRITE => handlers::fs::write(syscall.args),
         SYS_EXIT => handlers::process::exit(syscall.args),
+        SYS_READ => handlers::fs::read(syscall.args),
+        SYS_WRITE => handlers::fs::write(syscall.args),
         _ => Err(ENOSYS),
     }
 }

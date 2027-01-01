@@ -1,16 +1,8 @@
-use std::arch::asm;
-
 use nix::libc::SYS_exit_group;
 
-pub fn exit(args: [u64; 6]) -> ! {
-    let status = args[0];
+use crate::syscall::linux;
 
-    unsafe {
-        asm!(
-            "syscall",
-            in("rax") SYS_exit_group,
-            in("rdi") status as u64,
-            options(noreturn, nostack),
-        );
-    }
+pub fn exit(args: [u64; 6]) -> ! {
+    let _ = unsafe { linux::syscall(SYS_exit_group, args) };
+    unreachable!()
 }
