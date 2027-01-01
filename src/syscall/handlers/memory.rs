@@ -33,11 +33,12 @@ pub fn mmap(mut args: [u64; 6]) -> SyscallResult {
     Ok(mapping)
 }
 
-pub fn mprotect(args: [u64; 6]) -> SyscallResult {
+pub fn mprotect(mut args: [u64; 6]) -> SyscallResult {
     if args[2] & !7 != 0 {
         return Err(libc::EINVAL);
     }
 
+    round_page_range(&mut args)?;
     unsafe { linux::syscall(libc::SYS_mprotect, args) }
 }
 
@@ -52,6 +53,13 @@ pub fn minherit(mut args: [u64; 6]) -> SyscallResult {
         return Err(ENOSYS);
     }
 
+    round_page_range(&mut args)?;
+    args[2] = libc::MADV_WIPEONFORK as u64;
+
+    unsafe { linux::syscall(SYS_madvise, args) }
+}
+
+fn round_page_range(args: &mut [u64; 6]) -> Result<(), i32> {
     let page = crate::page_size();
     let offset = args[0] % page;
     args[0] -= offset;
@@ -60,7 +68,6 @@ pub fn minherit(mut args: [u64; 6]) -> SyscallResult {
         .and_then(|length| length.checked_next_multiple_of(page))
         .ok_or(libc::EINVAL)?;
     args[0].checked_add(args[1]).ok_or(libc::EINVAL)?;
-    args[2] = libc::MADV_WIPEONFORK as u64;
 
-    unsafe { linux::syscall(SYS_madvise, args) }
+    Ok(())
 }

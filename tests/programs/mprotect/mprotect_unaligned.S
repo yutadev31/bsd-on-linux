@@ -1,8 +1,11 @@
-.include "check.inc"
+.include "mapping.inc"
 
-    # mprotect(1, 4096, 1)
-    mov $1, %rdi
-    mov $4096, %rsi
-    mov $1, %rdx
-    expect_error 74, 22 # EINVAL
+    # mprotect(mapping + 1, 4095, PROT_READ)
+    lea 1(%r12), %rdi
+    mov $4095, %esi
+    mov $1, %edx
+    call_sys 74
+    cmpb $42, (%r12)
+    jne fail
+
     jmp success
