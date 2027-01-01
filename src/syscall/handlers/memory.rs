@@ -2,48 +2,16 @@ use crate::syscall::{SyscallResult, errno::ENOSYS, linux};
 use nix::libc::{self, SYS_madvise, SYS_munmap};
 
 pub fn mmap(mut args: [u64; 6]) -> SyscallResult {
-    let flags = args[3];
-    let shift = flags >> 24;
-
-    if flags & !0xff063013 != 0 || shift >= 63 {
-        return Err(libc::EINVAL);
-    }
-
-    // MAP_GUARD reserves an inaccessible range for later MAP_FIXED mappings.
-    if flags & 0x2000 != 0 && (args[2] != 0 || flags & 0x1003 != 0) {
-        return Err(libc::EINVAL);
-    }
-
-    let sharing = match flags & 3 {
-        1 => libc::MAP_SHARED,
-        2 => libc::MAP_PRIVATE,
-        0 if args[2] == 0 => libc::MAP_PRIVATE,
-        _ => return Err(libc::EINVAL),
-    };
-
-    // MAP_NOCORE and MAP_PREFAULT_READ are advisory hints.
-    args[3] = sharing as u64;
-
-    if flags & 0x3000 != 0 {
-        args[3] |= libc::MAP_ANONYMOUS as u64;
-    }
-
-    if flags & 0x10 != 0 {
-        args[3] |= libc::MAP_FIXED as u64;
-    }
-
     let page = crate::page_size();
     if page == 0 || args[1] == 0 {
         return Err(libc::EINVAL);
     }
 
-    let alignment = 1u64 << shift;
+    let (flags, alignment) = crate::flags::mmap::to_linux(args[3], args[2], page)?;
+    args[3] = flags;
+
     if alignment <= page {
         return unsafe { linux::syscall(libc::SYS_mmap, args) };
-    }
-
-    if flags & 0x10 != 0 || flags & 0x3000 == 0 {
-        return Err(libc::EINVAL);
     }
 
     let length = args[1].checked_add(page - 1).ok_or(libc::EINVAL)? & !(page - 1);
