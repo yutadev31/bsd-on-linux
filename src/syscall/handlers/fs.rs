@@ -20,6 +20,14 @@ pub fn open(mut args: [u64; 6]) -> SyscallResult {
     unsafe { linux::syscall(SYS_open, args) }
 }
 
+pub fn openat(mut args: [u64; 6]) -> SyscallResult {
+    let [dirfd, _, options, ..] = &mut args;
+    *dirfd = flags::fstatat::dirfd_to_linux(*dirfd as i32) as u64;
+    *options = flags::open::to_linux(*options as u32)? as u64;
+
+    unsafe { linux::syscall(libc::SYS_openat, args) }
+}
+
 pub fn close(args: [u64; 6]) -> SyscallResult {
     unsafe { linux::syscall(SYS_close, args) }
 }

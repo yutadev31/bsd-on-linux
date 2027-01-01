@@ -6,7 +6,8 @@ use crate::syscall::{
         SYS___SYSCTL, SYS_CHDIR, SYS_CLOSE, SYS_COPY_FILE_RANGE, SYS_EXIT, SYS_FCHDIR, SYS_FORK,
         SYS_FSTAT, SYS_FSTATAT, SYS_GETDIRENTRIES, SYS_GETEGID, SYS_GETEUID, SYS_GETGID,
         SYS_GETRANDOM, SYS_GETRLIMIT, SYS_GETUID, SYS_ISSETUGID, SYS_MINHERIT, SYS_MMAP,
-        SYS_MPROTECT, SYS_MUNMAP, SYS_OPEN, SYS_READ, SYS_THR_SELF, SYS_WRITE, SYS_WRITEV,
+        SYS_MPROTECT, SYS_MUNMAP, SYS_OPEN, SYS_OPENAT, SYS_READ, SYS_THR_SELF, SYS_WRITE,
+        SYS_WRITEV,
     },
 };
 
@@ -35,6 +36,7 @@ pub fn dispatch(syscall: Syscall) -> SyscallResult {
         SYS_ISSETUGID => handlers::process::issetugid(),
         SYS_THR_SELF => handlers::process::thr_self(syscall.args),
         SYS_MMAP => handlers::memory::mmap(syscall.args),
+        SYS_OPENAT => handlers::fs::openat(syscall.args),
         SYS_FSTAT => handlers::fs::fstat(syscall.args),
         SYS_FSTATAT => handlers::fs::fstatat(syscall.args),
         SYS_GETDIRENTRIES => handlers::fs::getdirentries(syscall.args),
