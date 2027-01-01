@@ -1,3 +1,10 @@
+# FreeBSD treats binaries without an ABI version as legacy for mmap(0).
+.section .note.tag,"a",@note
+.balign 4
+    .long 8, 4, 1 # NT_FREEBSD_ABI_TAG
+    .asciz "FreeBSD"
+    .long 1502000 # FreeBSD 15.2
+
 .include "check.inc"
 
     # mmap(NULL, 0, 3, 0x1002, -1, 0)
