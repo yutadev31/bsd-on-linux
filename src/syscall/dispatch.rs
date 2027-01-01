@@ -5,11 +5,11 @@ use crate::syscall::{
     numbers::{
         SYS___GETCWD, SYS___SYSCTL, SYS_CHDIR, SYS_CLOSE, SYS_COPY_FILE_RANGE, SYS_DUP, SYS_DUP2,
         SYS_EXECVE, SYS_EXIT, SYS_FCHDIR, SYS_FCNTL, SYS_FORK, SYS_FSTAT, SYS_FSTATAT,
-        SYS_GETDIRENTRIES, SYS_GETEGID, SYS_GETEUID, SYS_GETGID, SYS_GETPID, SYS_GETPPID,
-        SYS_GETRANDOM, SYS_GETRLIMIT, SYS_GETUID, SYS_IOCTL, SYS_ISSETUGID, SYS_LINK, SYS_LINKAT,
-        SYS_MINHERIT, SYS_MMAP, SYS_MPROTECT, SYS_MUNMAP, SYS_OPEN, SYS_OPENAT, SYS_PIPE2,
-        SYS_READ, SYS_RENAME, SYS_SYMLINK, SYS_SYMLINKAT, SYS_THR_SELF, SYS_UNLINK, SYS_WAIT4,
-        SYS_WRITE, SYS_WRITEV,
+        SYS_FTRUNCATE, SYS_GETDIRENTRIES, SYS_GETEGID, SYS_GETEUID, SYS_GETGID, SYS_GETPID,
+        SYS_GETPPID, SYS_GETRANDOM, SYS_GETRLIMIT, SYS_GETUID, SYS_IOCTL, SYS_ISSETUGID, SYS_LINK,
+        SYS_LINKAT, SYS_LSEEK, SYS_MINHERIT, SYS_MMAP, SYS_MPROTECT, SYS_MUNMAP, SYS_OPEN,
+        SYS_OPENAT, SYS_PIPE2, SYS_PREAD, SYS_PWRITE, SYS_READ, SYS_RENAME, SYS_SYMLINK,
+        SYS_SYMLINKAT, SYS_THR_SELF, SYS_UNLINK, SYS_WAIT4, SYS_WRITE, SYS_WRITEV,
     },
 };
 
@@ -50,7 +50,11 @@ pub fn dispatch(syscall: Syscall) -> SyscallResult {
         SYS_ISSETUGID => handlers::process::issetugid(),
         SYS___GETCWD => handlers::fs::getcwd(syscall.args),
         SYS_THR_SELF => handlers::process::thr_self(syscall.args),
+        SYS_PREAD => handlers::fs::pread(syscall.args),
+        SYS_PWRITE => handlers::fs::pwrite(syscall.args),
         SYS_MMAP => handlers::memory::mmap(syscall.args),
+        SYS_LSEEK => handlers::fs::lseek(syscall.args),
+        SYS_FTRUNCATE => handlers::fs::ftruncate(syscall.args),
         SYS_LINKAT => handlers::fs::linkat(syscall.args),
         SYS_OPENAT => handlers::fs::openat(syscall.args),
         SYS_SYMLINKAT => handlers::fs::symlinkat(syscall.args),

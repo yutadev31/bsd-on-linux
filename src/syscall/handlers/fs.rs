@@ -13,6 +13,31 @@ pub fn write(args: [u64; 6]) -> SyscallResult {
     unsafe { linux::syscall(SYS_write, args) }
 }
 
+pub fn pread(args: [u64; 6]) -> SyscallResult {
+    unsafe { linux::syscall(libc::SYS_pread64, args) }
+}
+
+pub fn pwrite(args: [u64; 6]) -> SyscallResult {
+    unsafe { linux::syscall(libc::SYS_pwrite64, args) }
+}
+
+pub fn lseek(mut args: [u64; 6]) -> SyscallResult {
+    args[2] = match args[2] as i32 {
+        0 => libc::SEEK_SET,
+        1 => libc::SEEK_CUR,
+        2 => libc::SEEK_END,
+        3 => libc::SEEK_HOLE,
+        4 => libc::SEEK_DATA,
+        _ => return Err(errno::EINVAL),
+    } as u64;
+
+    unsafe { linux::syscall(libc::SYS_lseek, args) }
+}
+
+pub fn ftruncate(args: [u64; 6]) -> SyscallResult {
+    unsafe { linux::syscall(libc::SYS_ftruncate, args) }
+}
+
 pub fn open(mut args: [u64; 6]) -> SyscallResult {
     let [_, options, ..] = &mut args;
     *options = flags::open::to_linux(*options as u32)? as u64;
