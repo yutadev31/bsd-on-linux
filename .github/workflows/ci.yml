@@ -37,3 +37,21 @@ jobs:
             echo "Unexpected output: $output" >&2
             exit 1
           fi
+
+  differential:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install QEMU and ISO tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 xorriso
+
+      - name: Compare FreeBSD and BSD on Linux
+        env:
+          FREEBSD_CC: clang
+        run: python3 scripts/differential.py

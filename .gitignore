@@ -4,5 +4,5 @@ sysroot/
 /result
 /target
 
+__pycache__/
 *.o
-hello

@@ -16,6 +16,9 @@ pkgs.mkShell {
     rustToolchain
     tombi
 
+    qemu
+    libisoburn
+    openssh
     binutils
     llvmPackages.clang-unwrapped
     llvmPackages.lld

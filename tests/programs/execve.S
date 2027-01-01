@@ -10,7 +10,8 @@ envp: .quad variable, 0
 .section .text
 .global _start
 _start:
-    mov 16(%rsp), %rdi
+    mov %rdi, %r12
+    mov 8(%r12), %rdi
     cmpb $'t', (%rdi)
     je check
 
@@ -23,7 +24,7 @@ _start:
     cmp $2, %eax
     jne fail
 
-    mov 16(%rsp), %rdi
+    mov 8(%r12), %rdi
     lea argv(%rip), %rsi
     lea envp(%rip), %rdx
     mov $59, %eax
@@ -33,14 +34,14 @@ fail:
     jmp exit
 
 check:
-    cmpq $1, 8(%rsp)
+    cmpq $1, 0(%r12)
     jne fail
     cmpl $0x74736574, (%rdi)
     jne fail
-    mov 32(%rsp), %rax
+    mov 24(%r12), %rax
     cmpl $0x00313d58, (%rax)
     jne fail
-    cmpq $0, 40(%rsp)
+    cmpq $0, 32(%r12)
     jne fail
     xor %edi, %edi
 exit:
