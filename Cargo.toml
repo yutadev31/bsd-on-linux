@@ -5,5 +5,6 @@ edition = "2024"
 
 [dependencies]
 anyhow = "1.0.105"
-nix = { version = "0.32.0", features = ["signal"] }
+elf = "0.8.0"
+nix = { version = "0.32.0", features = ["feature", "mman", "signal"] }
 rustix = { version = "1.1.7", features = ["thread"] }

@@ -1,8 +1,10 @@
 use std::{
     ffi::{c_int, c_void},
+    path::PathBuf,
     sync::atomic::{AtomicU8, Ordering},
 };
 
+use bsdonlinux::execute_elf;
 use nix::{
     libc::{REG_RAX, siginfo_t, syscall, ucontext_t},
     sys::signal::{SaFlags, SigAction, SigHandler, SigSet, Signal, sigaction},
@@ -30,6 +32,10 @@ extern "C" fn handler(_signal: c_int, info: *mut siginfo_t, context: *mut c_void
 }
 
 fn main() -> anyhow::Result<()> {
+    let path = PathBuf::from("./sysroot/rescue/echo");
+    execute_elf(&path)?;
+    return Ok(());
+
     let sa = SigAction::new(
         SigHandler::SigAction(handler),
         SaFlags::SA_SIGINFO,
