@@ -52,6 +52,14 @@ pub fn minherit(mut args: [u64; 6]) -> SyscallResult {
         return Err(ENOSYS);
     }
 
+    let page = crate::page_size();
+    let offset = args[0] % page;
+    args[0] -= offset;
+    args[1] = args[1]
+        .checked_add(offset)
+        .and_then(|length| length.checked_next_multiple_of(page))
+        .ok_or(libc::EINVAL)?;
+    args[0].checked_add(args[1]).ok_or(libc::EINVAL)?;
     args[2] = libc::MADV_WIPEONFORK as u64;
 
     unsafe { linux::syscall(SYS_madvise, args) }
