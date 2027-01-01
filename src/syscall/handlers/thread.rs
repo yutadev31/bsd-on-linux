@@ -53,7 +53,7 @@ unsafe extern "C" {
 
 pub fn thr_new(args: [u64; 6]) -> SyscallResult {
     let size = args[1] as i32;
-    if !(64..=104).contains(&size) {
+    if !(0..=104).contains(&size) {
         return Err(errno::EINVAL);
     }
 
@@ -68,11 +68,12 @@ pub fn thr_new(args: [u64; 6]) -> SyscallResult {
     }
 
     let stack = base.checked_add(length).ok_or(errno::EINVAL)? & !15;
-    if entry == 0 || stack < base.saturating_add(8) || tls >= 1 << 47 {
+    let sentinel = stack.checked_sub(8).ok_or_else(|| errno::translate(libc::EFAULT))?;
+    if entry == 0 || sentinel < base || tls >= 1 << 47 {
         return Err(errno::EINVAL);
     }
 
-    copy(stack - 8, &mut [0; 8], true)?;
+    copy(sentinel, &mut [0; 8], true)?;
 
     let (ready, status) = mpsc::sync_channel(1);
 
