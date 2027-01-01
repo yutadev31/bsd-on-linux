@@ -17,8 +17,12 @@ pub fn fork() -> SyscallResult {
 
     let is_child = result.rax == 0;
 
-    if is_child && handler::enable_dispatch().is_err() {
-        exit([1, 0, 0, 0, 0, 0]);
+    if is_child {
+        super::thread::reset_after_fork();
+
+        if handler::enable_dispatch().is_err() {
+            exit([1, 0, 0, 0, 0, 0]);
+        }
     }
 
     result.rdx = Some(u64::from(is_child));
