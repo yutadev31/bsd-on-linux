@@ -97,7 +97,10 @@ pub(super) const fn freebsd_signal(signal: i32) -> i32 {
         23 => 16,
         30 => 19,
         31 => 12,
-        32..=64 => signal + 31,
+        // Reserve the first application real-time signal for FreeBSD SIGINFO.
+        34 => 29,
+        35..=64 => signal + 30,
+        32..=33 => signal + 31,
         _ => signal,
     }
 }
