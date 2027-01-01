@@ -19,6 +19,10 @@ pkgs.mkShell {
     binutils
     llvmPackages.clang-unwrapped
     llvmPackages.lld
+
+    python3
+    pyright
+    black
   ];
 
   FREEBSD_CC = "${pkgs.llvmPackages.clang-unwrapped}/bin/clang";
