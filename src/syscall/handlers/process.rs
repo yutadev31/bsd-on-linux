@@ -160,6 +160,14 @@ pub fn getrandom(args: [u64; 6]) -> SyscallResult {
     unsafe { linux::syscall(SYS_getrandom, args) }
 }
 
+pub fn getpid(args: [u64; 6]) -> SyscallResult {
+    unsafe { linux::syscall(libc::SYS_getpid, args) }
+}
+
+pub fn getppid(args: [u64; 6]) -> SyscallResult {
+    unsafe { linux::syscall(libc::SYS_getppid, args) }
+}
+
 pub fn getuid(args: [u64; 6]) -> SyscallResult {
     unsafe { linux::syscall(libc::SYS_getuid, args) }
 }

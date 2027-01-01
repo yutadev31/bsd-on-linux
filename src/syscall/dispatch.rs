@@ -5,10 +5,10 @@ use crate::syscall::{
     numbers::{
         SYS___GETCWD, SYS___SYSCTL, SYS_CHDIR, SYS_CLOSE, SYS_COPY_FILE_RANGE, SYS_EXECVE,
         SYS_EXIT, SYS_FCHDIR, SYS_FORK, SYS_FSTAT, SYS_FSTATAT, SYS_GETDIRENTRIES, SYS_GETEGID,
-        SYS_GETEUID, SYS_GETGID, SYS_GETRANDOM, SYS_GETRLIMIT, SYS_GETUID, SYS_ISSETUGID, SYS_LINK,
-        SYS_LINKAT, SYS_MINHERIT, SYS_MMAP, SYS_MPROTECT, SYS_MUNMAP, SYS_OPEN, SYS_OPENAT,
-        SYS_READ, SYS_RENAME, SYS_SYMLINK, SYS_SYMLINKAT, SYS_THR_SELF, SYS_UNLINK, SYS_WAIT4,
-        SYS_WRITE, SYS_WRITEV,
+        SYS_GETEUID, SYS_GETGID, SYS_GETPID, SYS_GETPPID, SYS_GETRANDOM, SYS_GETRLIMIT, SYS_GETUID,
+        SYS_ISSETUGID, SYS_LINK, SYS_LINKAT, SYS_MINHERIT, SYS_MMAP, SYS_MPROTECT, SYS_MUNMAP,
+        SYS_OPEN, SYS_OPENAT, SYS_READ, SYS_RENAME, SYS_SYMLINK, SYS_SYMLINKAT, SYS_THR_SELF,
+        SYS_UNLINK, SYS_WAIT4, SYS_WRITE, SYS_WRITEV,
     },
 };
 
@@ -27,9 +27,11 @@ pub fn dispatch(syscall: Syscall) -> SyscallResult {
         SYS_UNLINK => handlers::fs::unlink(syscall.args),
         SYS_CHDIR => handlers::fs::chdir(syscall.args),
         SYS_FCHDIR => handlers::fs::fchdir(syscall.args),
+        SYS_GETPID => handlers::process::getpid(syscall.args),
         SYS_GETUID => handlers::process::getuid(syscall.args),
         SYS_GETEUID => handlers::process::geteuid(syscall.args),
         SYS_GETEGID => handlers::process::getegid(syscall.args),
+        SYS_GETPPID => handlers::process::getppid(syscall.args),
         SYS_SYMLINK => handlers::fs::symlink(syscall.args),
         SYS_GETGID => handlers::process::getgid(syscall.args),
         SYS_EXECVE => handlers::process::execve(syscall.args),
