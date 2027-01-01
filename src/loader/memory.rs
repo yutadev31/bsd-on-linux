@@ -197,9 +197,25 @@ pub fn protect_segments(
     regions: &[MappedRegion],
     bias: u64,
 ) -> anyhow::Result<()> {
-    for layout in layouts {
-        let address = layout
-            .page_start
+    // Permissions are constant between consecutive segment boundaries.
+    let mut boundaries = layouts
+        .iter()
+        .flat_map(|layout| [layout.page_start, layout.page_end])
+        .collect::<Vec<_>>();
+    boundaries.sort_unstable();
+    boundaries.dedup();
+
+    for range in boundaries.windows(2) {
+        let start = range[0];
+        let mut covering = layouts
+            .iter()
+            .filter(|layout| layout.page_start <= start && start < layout.page_end);
+        let Some(first) = covering.next() else {
+            continue;
+        };
+
+        let flags = covering.fold(first.flags, |flags, layout| flags | layout.flags);
+        let address = start
             .checked_add(bias)
             .context("Segment address overflow")?;
         let region = region_for(regions, address)?;
@@ -210,11 +226,7 @@ pub fn protect_segments(
         };
 
         unsafe {
-            mprotect(
-                ptr,
-                layout.mapping_size() as usize,
-                to_prot_flags(layout.flags),
-            )?;
+            mprotect(ptr, (range[1] - start) as usize, to_prot_flags(flags))?;
         }
     }
 
@@ -249,6 +261,26 @@ mod tests {
         protect_segments(&layouts, &regions, bias)?;
         let bytes = regions[0].addr.as_ptr().cast::<u8>();
         assert_eq!(unsafe { (*bytes, *bytes.add(128)) }, (b'a', b'b'));
+        Ok(())
+    }
+
+    #[test]
+    fn shared_page_combines_permissions_only_on_overlap() -> anyhow::Result<()> {
+        let mut layouts = [layout(0, 0, PF_R | PF_X), layout(4096, 128, PF_R | PF_W)];
+        layouts[0].page_end = 8192;
+        layouts[1].page_end = 12288;
+        let (regions, bias) = map_segments(&layouts, true)?;
+        protect_segments(&layouts, &regions, bias)?;
+
+        let maps = std::fs::read_to_string("/proc/self/maps")?;
+        for (offset, expected) in [(0, "r-xp"), (4096, "rwxp"), (8192, "rw-p")] {
+            let prefix = format!("{:x}-", bias + offset);
+            let mapping = maps
+                .lines()
+                .find(|line| line.starts_with(&prefix))
+                .context("Missing page")?;
+            assert_eq!(mapping.split_whitespace().nth(1), Some(expected));
+        }
         Ok(())
     }
 }
