@@ -5,15 +5,19 @@ use std::{
 
 use anyhow::anyhow;
 use nix::{
-    libc::{self, REG_RAX, siginfo_t, ucontext_t},
+    libc::{
+        self, REG_R8, REG_R9, REG_R10, REG_RAX, REG_RDI, REG_RDX, REG_RSI, siginfo_t, ucontext_t,
+    },
     sys::signal::{SaFlags, SigAction, SigHandler, SigSet, Signal, sigaction},
     unistd::{SysconfVar, sysconf},
 };
 use rustix::thread::{SysCallUserDispatchFastSwitch, enable_syscall_user_dispatch};
 
+use crate::syscall::{Syscall, dispatch::dispatch};
+
 pub static SELECTOR: AtomicU8 = AtomicU8::new(0);
 
-static ALLOWED_REGION: [u8; 1] = [0];
+const REGISTERS: [i32; 6] = [REG_RDI, REG_RSI, REG_RDX, REG_R10, REG_R8, REG_R9];
 
 extern "C" fn handler(_signal: c_int, info: *mut siginfo_t, context: *mut c_void) {
     SELECTOR.store(
@@ -21,12 +25,28 @@ extern "C" fn handler(_signal: c_int, info: *mut siginfo_t, context: *mut c_void
         Ordering::Relaxed,
     );
 
-    unsafe {
-        let uc = &mut *context.cast::<ucontext_t>();
-        uc.uc_mcontext.gregs[REG_RAX as usize] = 12345;
+    let number = unsafe { (*info).si_syscall() } as u64;
+    let mut args = [0; 6];
+
+    let uc = unsafe { &mut *context.cast::<ucontext_t>() };
+
+    for (index, reg) in REGISTERS.iter().enumerate() {
+        args[index] = uc.uc_mcontext.gregs[*reg as usize] as u64;
     }
 
-    let captured_syscall = unsafe { (*info).si_syscall() };
+    let syscall = Syscall { number, args };
+
+    let result = dispatch(syscall);
+
+    unsafe {
+        let uc = &mut *context.cast::<ucontext_t>();
+
+        // TODO: 変換処理をちゃんとする
+        match result {
+            Ok(result) => uc.uc_mcontext.gregs[REG_RAX as usize] = result as i64,
+            Err(result) => uc.uc_mcontext.gregs[REG_RAX as usize] = result as i64,
+        }
+    }
 
     SELECTOR.store(
         SysCallUserDispatchFastSwitch::Block as u8,

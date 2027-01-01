@@ -5,7 +5,6 @@ use nix::unistd::{SysconfVar, sysconf};
 use rustix::thread::SysCallUserDispatchFastSwitch;
 
 use crate::{
-    dispatch::{SELECTOR, init_syscall_dispatch},
     elf::Elf,
     loader::{
         entry::enter_elf,
@@ -13,11 +12,12 @@ use crate::{
         memory::{copy_segment_data, map_segments, protect_segments},
         stack::{STACK_SIZE, Stack, build_initial_stack},
     },
+    syscall::handler::{SELECTOR, init_syscall_dispatch},
 };
 
-mod dispatch;
 mod elf;
 mod loader;
+mod syscall;
 
 pub fn execute_elf(path: &Path) -> anyhow::Result<()> {
     let file_data = fs::read(path)?;
