@@ -32,6 +32,14 @@ pub fn close(args: [u64; 6]) -> SyscallResult {
     unsafe { linux::syscall(SYS_close, args) }
 }
 
+pub fn unlink(args: [u64; 6]) -> SyscallResult {
+    unsafe { linux::syscall(libc::SYS_unlink, args) }
+}
+
+pub fn rename(args: [u64; 6]) -> SyscallResult {
+    unsafe { linux::syscall(libc::SYS_rename, args) }
+}
+
 pub fn writev(args: [u64; 6]) -> SyscallResult {
     unsafe { linux::syscall(SYS_writev, args) }
 }
