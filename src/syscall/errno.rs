@@ -2,8 +2,6 @@ use nix::libc;
 
 use crate::syscall::{SyscallResult, SyscallReturn};
 
-pub const EPERM: i32 = 1;
-pub const ENOENT: i32 = 2;
 pub const EIO: i32 = 5;
 pub const EINVAL: i32 = 22;
 pub const ENOSYS: i32 = 78;
