@@ -24,13 +24,28 @@ pub fn map_segments(
     dynamic: bool,
 ) -> anyhow::Result<(Vec<MappedRegion>, u64)> {
     if !dynamic {
-        return Ok((
-            layouts
-                .iter()
-                .map(map_segment)
-                .collect::<anyhow::Result<_>>()?,
-            0,
-        ));
+        let mut ranges = layouts
+            .iter()
+            .map(|layout| (layout.page_start, layout.page_end))
+            .collect::<Vec<_>>();
+        ranges.sort_unstable();
+
+        let mut merged: Vec<(u64, u64)> = Vec::new();
+        for (start, end) in ranges {
+            if let Some((_, previous_end)) = merged.last_mut()
+                && start <= *previous_end
+            {
+                *previous_end = (*previous_end).max(end);
+            } else {
+                merged.push((start, end));
+            }
+        }
+
+        let regions = merged
+            .into_iter()
+            .map(|(start, end)| map_fixed(start, end))
+            .collect::<anyhow::Result<_>>()?;
+        return Ok((regions, 0));
     }
 
     let start = layouts
@@ -76,12 +91,10 @@ pub fn map_segments(
     Ok((vec![region], bias))
 }
 
-fn map_segment(layout: &SegmentLayout) -> anyhow::Result<MappedRegion> {
-    let addr = NonZeroUsize::new(usize::try_from(layout.page_start)?)
-        .context("Invalid mapping address")?;
+fn map_fixed(start: u64, end: u64) -> anyhow::Result<MappedRegion> {
+    let addr = NonZeroUsize::new(usize::try_from(start)?).context("Invalid mapping address")?;
 
-    let len = NonZeroUsize::new(usize::try_from(layout.mapping_size())?)
-        .context("Invalid mapping size")?;
+    let len = NonZeroUsize::new(usize::try_from(end - start)?).context("Invalid mapping size")?;
 
     let ptr = unsafe {
         mmap_anonymous(
@@ -105,23 +118,32 @@ fn map_segment(layout: &SegmentLayout) -> anyhow::Result<MappedRegion> {
     Ok(region)
 }
 
+fn region_for(regions: &[MappedRegion], address: u64) -> anyhow::Result<&MappedRegion> {
+    let index = regions.partition_point(|region| region.addr.as_ptr() as u64 <= address);
+    let region = index
+        .checked_sub(1)
+        .and_then(|index| regions.get(index))
+        .context("Missing mapping")?;
+    ensure!(
+        address - (region.addr.as_ptr() as u64) < region.len as u64,
+        "Missing mapping"
+    );
+    Ok(region)
+}
+
 pub fn copy_segment_data<'a>(
     data: impl IntoIterator<Item = &'a [u8]>,
     layouts: &[SegmentLayout],
-    regions: &mut [MappedRegion],
+    regions: &[MappedRegion],
+    bias: u64,
 ) -> anyhow::Result<()> {
-    let start = layouts
-        .iter()
-        .map(|layout| layout.page_start)
-        .min()
-        .context("Missing PT_LOAD")?;
-
-    for (index, (data, layout)) in data.into_iter().zip(layouts).enumerate() {
-        let shared = regions.len() == 1;
-        let region = &mut regions[if shared { 0 } else { index }];
-        let base = if shared { start } else { layout.page_start };
-
-        copy_segment(data, layout, region, base)?;
+    for (data, layout) in data.into_iter().zip(layouts) {
+        let address = layout
+            .vaddr
+            .checked_add(bias)
+            .context("Segment address overflow")?;
+        let region = region_for(regions, address)?;
+        copy_segment(data, layout, region, region.addr.as_ptr() as u64 - bias)?;
     }
 
     Ok(())
@@ -130,7 +152,7 @@ pub fn copy_segment_data<'a>(
 fn copy_segment(
     data: &[u8],
     layout: &SegmentLayout,
-    region: &mut MappedRegion,
+    region: &MappedRegion,
     base: u64,
 ) -> anyhow::Result<()> {
     let filesz = usize::try_from(layout.filesz)?;
@@ -170,22 +192,21 @@ fn to_prot_flags(flags: u32) -> ProtFlags {
     prot
 }
 
-pub fn protect_segments(layouts: &[SegmentLayout], regions: &[MappedRegion]) -> anyhow::Result<()> {
-    let start = layouts
-        .iter()
-        .map(|layout| layout.page_start)
-        .min()
-        .context("Missing PT_LOAD")?;
-
-    for (index, layout) in layouts.iter().enumerate() {
-        let ptr = if regions.len() == 1 {
-            unsafe {
-                regions[0]
-                    .addr
-                    .byte_add((layout.page_start - start) as usize)
-            }
-        } else {
-            regions[index].addr
+pub fn protect_segments(
+    layouts: &[SegmentLayout],
+    regions: &[MappedRegion],
+    bias: u64,
+) -> anyhow::Result<()> {
+    for layout in layouts {
+        let address = layout
+            .page_start
+            .checked_add(bias)
+            .context("Segment address overflow")?;
+        let region = region_for(regions, address)?;
+        let ptr = unsafe {
+            region
+                .addr
+                .byte_add(address as usize - region.addr.as_ptr() as usize)
         };
 
         unsafe {
@@ -198,4 +219,36 @@ pub fn protect_segments(layouts: &[SegmentLayout], regions: &[MappedRegion]) -> 
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn layout(start: u64, offset: u64, flags: u32) -> SegmentLayout {
+        SegmentLayout {
+            page_start: start,
+            page_end: start + 4096,
+            vaddr: start + offset,
+            offset,
+            filesz: 1,
+            memsz: 1,
+            flags,
+        }
+    }
+
+    #[test]
+    fn fixed_segments_share_page() -> anyhow::Result<()> {
+        let layouts = [
+            layout(0x200000000000, 0, PF_R),
+            layout(0x200000000000, 128, PF_R),
+        ];
+        let (regions, bias) = map_segments(&layouts, false)?;
+        assert_eq!(regions.len(), 1);
+        copy_segment_data([&b"a"[..], &b"b"[..]], &layouts, &regions, bias)?;
+        protect_segments(&layouts, &regions, bias)?;
+        let bytes = regions[0].addr.as_ptr().cast::<u8>();
+        assert_eq!(unsafe { (*bytes, *bytes.add(128)) }, (b'a', b'b'));
+        Ok(())
+    }
 }
