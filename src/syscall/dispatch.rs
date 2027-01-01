@@ -1,9 +1,17 @@
 use crate::syscall::{Syscall, SyscallResult, errno::ENOSYS, handlers, numbers::*};
 
-pub fn dispatch(syscall: Syscall, mask: &mut nix::libc::sigset_t) -> SyscallResult {
+pub enum DispatchOutcome {
+    Return(SyscallResult),
+    ResumeHost {
+        entry: unsafe extern "C" fn(),
+        stack: usize,
+    },
+}
+
+pub fn dispatch(syscall: Syscall, mask: &mut nix::libc::sigset_t) -> DispatchOutcome {
     // Keep the match arms in ascending order by FreeBSD syscall number.
     // Implement syscall translation in syscall/handlers/.
-    match syscall.number {
+    let result = match syscall.number {
         SYS_EXIT => handlers::process::exit(syscall.args),
         SYS_FORK => handlers::process::fork(),
         SYS_READ => handlers::fs::read(syscall.args),
@@ -49,6 +57,7 @@ pub fn dispatch(syscall: Syscall, mask: &mut nix::libc::sigset_t) -> SyscallResu
         SYS___GETCWD => handlers::fs::getcwd(syscall.args),
         SYS_SIGPROCMASK => handlers::signal::sigprocmask(syscall.args, mask),
         SYS_SIGACTION => handlers::signal::sigaction(syscall.args),
+        SYS_THR_EXIT => return handlers::thread::exit(syscall.args[0]),
         SYS_THR_SELF => handlers::process::thr_self(syscall.args),
         SYS__UMTX_OP => handlers::thread::umtx_op(syscall.args),
         SYS_THR_NEW => handlers::thread::thr_new(syscall.args),
@@ -67,5 +76,7 @@ pub fn dispatch(syscall: Syscall, mask: &mut nix::libc::sigset_t) -> SyscallResu
         SYS_GETRANDOM => handlers::process::getrandom(syscall.args),
         SYS_COPY_FILE_RANGE => handlers::fs::copy_file_range(syscall.args),
         _ => Err(ENOSYS),
-    }
+    };
+
+    DispatchOutcome::Return(result)
 }

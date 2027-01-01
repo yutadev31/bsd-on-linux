@@ -8,7 +8,9 @@ use std::{
 
 use nix::libc;
 
-use crate::syscall::{SyscallResult, errno, guest::copy, handler, linux};
+use crate::syscall::{
+    SyscallResult, dispatch::DispatchOutcome, errno, guest::copy, handler, linux,
+};
 
 static LIVE_THREADS: AtomicUsize = AtomicUsize::new(1);
 
@@ -48,7 +50,7 @@ std::arch::global_asm!(
 
 unsafe extern "C" {
     fn enter_thread(arg: u64, entry: u64, stack: u64, tls: u64);
-    pub fn resume();
+    fn resume();
 }
 
 pub fn thr_new(args: [u64; 6]) -> SyscallResult {
@@ -68,7 +70,9 @@ pub fn thr_new(args: [u64; 6]) -> SyscallResult {
     }
 
     let stack = base.checked_add(length).ok_or(errno::EINVAL)? & !15;
-    let sentinel = stack.checked_sub(8).ok_or_else(|| errno::translate(libc::EFAULT))?;
+    let sentinel = stack
+        .checked_sub(8)
+        .ok_or_else(|| errno::translate(libc::EFAULT))?;
     if entry == 0 || sentinel < base || tls >= 1 << 47 {
         return Err(errno::EINVAL);
     }
@@ -128,17 +132,33 @@ pub fn thr_new(args: [u64; 6]) -> SyscallResult {
     errno::from_linux(0)
 }
 
-pub fn exit(address: u64) -> bool {
+pub fn exit(address: u64) -> DispatchOutcome {
     if address != 0 && copy(address, &mut 1u64.to_ne_bytes(), true).is_ok() {
         let _ = umtx_op([address, 3, i32::MAX as u64, 0, 0, 0]);
     }
 
     // Exactly one caller must return to guest code when all threads exit.
-    LIVE_THREADS
+    if LIVE_THREADS
         .try_update(Ordering::Relaxed, Ordering::Relaxed, |count| {
             (count > 1).then_some(count - 1)
         })
-        .is_ok()
+        .is_err()
+    {
+        return DispatchOutcome::Return(errno::from_linux(0));
+    }
+
+    let stack = handler::host_stack();
+    if stack == 0 {
+        unsafe {
+            let _ = linux::syscall(libc::SYS_exit, [0; 6]);
+        }
+        unreachable!()
+    }
+
+    DispatchOutcome::ResumeHost {
+        entry: resume,
+        stack,
+    }
 }
 
 pub fn umtx_op(args: [u64; 6]) -> SyscallResult {
