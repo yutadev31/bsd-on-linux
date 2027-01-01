@@ -32,6 +32,14 @@ pub fn close(args: [u64; 6]) -> SyscallResult {
     unsafe { linux::syscall(SYS_close, args) }
 }
 
+pub fn dup(args: [u64; 6]) -> SyscallResult {
+    unsafe { linux::syscall(libc::SYS_dup, args) }
+}
+
+pub fn dup2(args: [u64; 6]) -> SyscallResult {
+    unsafe { linux::syscall(libc::SYS_dup2, args) }
+}
+
 pub fn pipe2(mut args: [u64; 6]) -> SyscallResult {
     let options = args[1] as u32;
 
