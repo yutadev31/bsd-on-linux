@@ -32,6 +32,19 @@ pub fn close(args: [u64; 6]) -> SyscallResult {
     unsafe { linux::syscall(SYS_close, args) }
 }
 
+pub fn pipe2(mut args: [u64; 6]) -> SyscallResult {
+    let options = args[1] as u32;
+
+    if options & !(0x0000_0004 | 0x0010_0000) != 0 {
+        return Err(errno::EINVAL);
+    }
+
+    args[1] = flags::open::to_linux(options)? as u64;
+
+    // Linux closes both descriptors if copying the pair to the guest fails.
+    unsafe { linux::syscall(libc::SYS_pipe2, args) }
+}
+
 pub fn link(args: [u64; 6]) -> SyscallResult {
     linkat([
         libc::AT_FDCWD as u64,

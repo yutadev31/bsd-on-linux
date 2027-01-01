@@ -7,8 +7,8 @@ use crate::syscall::{
         SYS_EXIT, SYS_FCHDIR, SYS_FORK, SYS_FSTAT, SYS_FSTATAT, SYS_GETDIRENTRIES, SYS_GETEGID,
         SYS_GETEUID, SYS_GETGID, SYS_GETPID, SYS_GETPPID, SYS_GETRANDOM, SYS_GETRLIMIT, SYS_GETUID,
         SYS_ISSETUGID, SYS_LINK, SYS_LINKAT, SYS_MINHERIT, SYS_MMAP, SYS_MPROTECT, SYS_MUNMAP,
-        SYS_OPEN, SYS_OPENAT, SYS_READ, SYS_RENAME, SYS_SYMLINK, SYS_SYMLINKAT, SYS_THR_SELF,
-        SYS_UNLINK, SYS_WAIT4, SYS_WRITE, SYS_WRITEV,
+        SYS_OPEN, SYS_OPENAT, SYS_PIPE2, SYS_READ, SYS_RENAME, SYS_SYMLINK, SYS_SYMLINKAT,
+        SYS_THR_SELF, SYS_UNLINK, SYS_WAIT4, SYS_WRITE, SYS_WRITEV,
     },
 };
 
@@ -52,6 +52,7 @@ pub fn dispatch(syscall: Syscall) -> SyscallResult {
         SYS_FSTAT => handlers::fs::fstat(syscall.args),
         SYS_FSTATAT => handlers::fs::fstatat(syscall.args),
         SYS_GETDIRENTRIES => handlers::fs::getdirentries(syscall.args),
+        SYS_PIPE2 => handlers::fs::pipe2(syscall.args),
         SYS_GETRANDOM => handlers::process::getrandom(syscall.args),
         SYS_COPY_FILE_RANGE => handlers::fs::copy_file_range(syscall.args),
         _ => Err(ENOSYS),
