@@ -18,6 +18,8 @@ jobs:
         with:
           persist-credentials: false
 
+      - uses: Swatinem/rust-cache@v2
+
       - name: Check formatting
         run: cargo fmt --all --check
 
@@ -50,6 +52,14 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends qemu-system-x86 xorriso
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Cache FreeBSD disk image
+        uses: actions/cache@v4
+        with:
+          path: target/freebsd-cloud-*.img
+          key: freebsd-image-${{ hashFiles('scripts/download_freebsd.py') }}
 
       - name: Compare FreeBSD and BSD on Linux
         env:
