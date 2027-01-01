@@ -3,7 +3,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use nix::libc;
 
 use super::process::freebsd_signal;
-use crate::syscall::{SyscallResult, errno, guest::copy, handler::RESTORER, linux};
+use crate::syscall::{
+    SyscallResult, errno,
+    guest::copy,
+    handler::{RESTORER, ThreadState},
+    linux,
+};
 
 fn linux_signal(signal: i32) -> Option<i32> {
     (1..=64).find(|&host| freebsd_signal(host) == signal)
@@ -77,7 +82,9 @@ pub fn sigprocmask(args: [u64; 6], mask: &mut libc::sigset_t) -> SyscallResult {
 static HANDLERS: [AtomicU64; 65] = [const { AtomicU64::new(0) }; 65];
 
 // Translate the first argument before tail-calling the guest handler.
-// The Linux restorer remains on the stack.
+// A signal can interrupt a host syscall inside the SIGSYS trampoline.
+// Restore guest TLS and dispatch before calling the handler, including when
+// it escapes via longjmp. On normal return, resume the interrupted host code.
 std::arch::global_asm!(
     "guest_signal:",
     "mov edi, edi",
@@ -85,7 +92,24 @@ std::arch::global_asm!(
     "mov rax, [rax + rdi * 8]",
     "lea rcx, [rip + {signals}]",
     "movzx edi, byte ptr [rcx + rdi]",
+    "cmp byte ptr gs:[{selector}], {allow}",
+    "jne 1f",
+    "push rbx",
+    "rdfsbase rbx",
+    "mov rcx, gs:[{guest_fs}]",
+    "wrfsbase rcx",
+    "mov byte ptr gs:[{selector}], {block}",
+    "call rax",
+    "mov byte ptr gs:[{selector}], {allow}",
+    "wrfsbase rbx",
+    "pop rbx",
+    "ret",
+    "1:",
     "jmp rax",
+    allow = const rustix::thread::SysCallUserDispatchFastSwitch::Allow as u8,
+    block = const rustix::thread::SysCallUserDispatchFastSwitch::Block as u8,
+    selector = const std::mem::offset_of!(ThreadState, selector),
+    guest_fs = const std::mem::offset_of!(ThreadState, guest_fs),
     handlers = sym HANDLERS,
     signals = sym SIGNALS,
 );

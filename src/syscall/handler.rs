@@ -20,7 +20,8 @@ use crate::syscall::{
 pub(super) struct ThreadState {
     host_fs: usize,
     host_stack: AtomicUsize,
-    selector: AtomicU8,
+    pub(super) selector: AtomicU8,
+    pub(super) guest_fs: usize,
 }
 
 impl ThreadState {
@@ -32,6 +33,7 @@ impl ThreadState {
             host_fs,
             host_stack: AtomicUsize::new(0),
             selector: AtomicU8::new(0),
+            guest_fs: 0,
         }
     }
 
@@ -64,6 +66,7 @@ std::arch::global_asm!(
 "trampoline:",
 "push rbx",
 "rdfsbase rbx",
+"mov gs:[{guest_fs}], rbx",
 "mov rax, gs:[0]",
 "wrfsbase rax",
 "call {handler}",
@@ -71,6 +74,7 @@ std::arch::global_asm!(
 "pop rbx",
 "ret",
 handler = sym handler,
+guest_fs = const std::mem::offset_of!(ThreadState, guest_fs),
 );
 
 unsafe extern "C" {
@@ -143,7 +147,8 @@ pub fn init_syscall_dispatch() -> anyhow::Result<()> {
                 extern "C" fn(i32, *mut siginfo_t, *mut c_void),
             >(trampoline)
         }),
-        SaFlags::SA_SIGINFO,
+        // Guest signal handlers can issue syscalls while a host syscall is interrupted.
+        SaFlags::SA_SIGINFO | SaFlags::SA_NODEFER,
         SigSet::empty(),
     );
 
