@@ -3,8 +3,10 @@ use crate::syscall::{
     errno::ENOSYS,
     handlers,
     numbers::{
-        SYS___SYSCTL, SYS_CLOSE, SYS_EXIT, SYS_FORK, SYS_GETRANDOM, SYS_GETRLIMIT, SYS_MINHERIT,
-        SYS_MMAP, SYS_MUNMAP, SYS_OPEN, SYS_READ, SYS_THR_SELF, SYS_WRITE, SYS_WRITEV,
+        SYS___SYSCTL, SYS_CHDIR, SYS_CLOSE, SYS_EXIT, SYS_FCHDIR, SYS_FORK, SYS_FSTAT, SYS_FSTATAT,
+        SYS_GETDIRENTRIES, SYS_GETEGID, SYS_GETEUID, SYS_GETGID, SYS_GETRANDOM, SYS_GETRLIMIT,
+        SYS_GETUID, SYS_MINHERIT, SYS_MMAP, SYS_MUNMAP, SYS_OPEN, SYS_READ, SYS_THR_SELF,
+        SYS_WRITE, SYS_WRITEV,
     },
 };
 
@@ -16,6 +18,15 @@ pub fn dispatch(syscall: Syscall) -> SyscallResult {
         SYS_WRITE => handlers::fs::write(syscall.args),
         SYS_OPEN => handlers::fs::open(syscall.args),
         SYS_CLOSE => handlers::fs::close(syscall.args),
+        SYS_CHDIR => handlers::fs::chdir(syscall.args),
+        SYS_FCHDIR => handlers::fs::fchdir(syscall.args),
+        SYS_GETUID => handlers::process::getuid(syscall.args),
+        SYS_GETEUID => handlers::process::geteuid(syscall.args),
+        SYS_GETGID => handlers::process::getgid(syscall.args),
+        SYS_GETEGID => handlers::process::getegid(syscall.args),
+        SYS_FSTAT => handlers::fs::fstat(syscall.args),
+        SYS_FSTATAT => handlers::fs::fstatat(syscall.args),
+        SYS_GETDIRENTRIES => handlers::fs::getdirentries(syscall.args),
         SYS_WRITEV => handlers::fs::writev(syscall.args),
         SYS_GETRANDOM => handlers::process::getrandom(syscall.args),
         SYS_MMAP => handlers::memory::mmap(syscall.args),

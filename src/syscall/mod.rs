@@ -1,5 +1,6 @@
 mod dispatch;
-mod errno;
+pub(crate) mod errno;
+mod guest;
 pub mod handler;
 mod handlers;
 mod linux;

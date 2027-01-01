@@ -1,8 +1,8 @@
-use nix::libc::{SYS_close, SYS_open, SYS_read, SYS_write, SYS_writev};
+use nix::libc::{self, SYS_close, SYS_open, SYS_read, SYS_write, SYS_writev};
 
 use crate::{
     flags,
-    syscall::{SyscallResult, linux},
+    syscall::{SyscallResult, errno, guest::copy, linux},
 };
 
 pub fn read(args: [u64; 6]) -> SyscallResult {
@@ -14,7 +14,8 @@ pub fn write(args: [u64; 6]) -> SyscallResult {
 }
 
 pub fn open(mut args: [u64; 6]) -> SyscallResult {
-    args[1] = flags::open::to_linux(args[1] as u32)? as u64;
+    let [_, options, ..] = &mut args;
+    *options = flags::open::to_linux(*options as u32)? as u64;
 
     unsafe { linux::syscall(SYS_open, args) }
 }
@@ -25,4 +26,238 @@ pub fn close(args: [u64; 6]) -> SyscallResult {
 
 pub fn writev(args: [u64; 6]) -> SyscallResult {
     unsafe { linux::syscall(SYS_writev, args) }
+}
+
+pub fn fstat(args: [u64; 6]) -> SyscallResult {
+    let [fd, address, ..] = args;
+    statx(fd, c"".as_ptr() as u64, libc::AT_EMPTY_PATH as u64, address)
+}
+
+pub fn fstatat(args: [u64; 6]) -> SyscallResult {
+    let [fd, path, address, options, ..] = args;
+    let fd = flags::fstatat::dirfd_to_linux(fd as i32) as u64;
+    let options = flags::fstatat::to_linux(options as u32)? as u64;
+
+    statx(fd, path, options, address)
+}
+
+fn statx(fd: u64, path: u64, options: u64, address: u64) -> SyscallResult {
+    let mask = libc::STATX_BASIC_STATS | libc::STATX_BTIME;
+    let mut host = std::mem::MaybeUninit::<libc::statx>::uninit();
+
+    let host = unsafe {
+        linux::syscall(
+            libc::SYS_statx,
+            [fd, path, options, mask as u64, host.as_mut_ptr() as u64, 0],
+        )?;
+        host.assume_init()
+    };
+
+    copy_stat(address, host)
+}
+
+#[repr(C)]
+struct FreeBsdStat {
+    dev: u64,
+    ino: u64,
+    nlink: u64,
+    mode: u16,
+    padding: u16,
+    uid: u32,
+    gid: u32,
+    padding2: u32,
+    rdev: u64,
+    atime: libc::timespec,
+    mtime: libc::timespec,
+    ctime: libc::timespec,
+    st_birthtim: libc::timespec,
+    size: i64,
+    blocks: i64,
+    blksize: i32,
+    flags: u32,
+    generation: u64,
+    spare: [u64; 10],
+}
+
+// FreeBSD sys/types.h encodes dev_t as MMMmmmMm, from high to low bytes.
+fn freebsd_makedev(major: u32, minor: u32) -> u64 {
+    let major = u64::from(major);
+    let minor = u64::from(minor);
+
+    ((major & 0xffffff00) << 32)
+        | ((major & 0xff) << 8)
+        | ((minor & 0xff00) << 24)
+        | (minor & 0xffff00ff)
+}
+
+fn copy_stat(address: u64, host: libc::statx) -> SyscallResult {
+    let mut value = [0; size_of::<FreeBsdStat>()];
+    macro_rules! write_field {
+        ($field:ident, $data:expr) => {
+            write_bytes(
+                &mut value,
+                std::mem::offset_of!(FreeBsdStat, $field),
+                &$data.to_ne_bytes(),
+            )
+        };
+    }
+
+    write_field!(dev, freebsd_makedev(host.stx_dev_major, host.stx_dev_minor));
+    write_field!(ino, host.stx_ino);
+    write_field!(nlink, u64::from(host.stx_nlink));
+    write_field!(mode, host.stx_mode);
+    write_field!(uid, host.stx_uid);
+    write_field!(gid, host.stx_gid);
+    write_field!(
+        rdev,
+        freebsd_makedev(host.stx_rdev_major, host.stx_rdev_minor)
+    );
+    write_field!(size, host.stx_size);
+    write_field!(blocks, host.stx_blocks);
+    write_field!(blksize, host.stx_blksize);
+
+    for (offset, time) in [
+        (std::mem::offset_of!(FreeBsdStat, atime), host.stx_atime),
+        (std::mem::offset_of!(FreeBsdStat, mtime), host.stx_mtime),
+        (std::mem::offset_of!(FreeBsdStat, ctime), host.stx_ctime),
+        (
+            std::mem::offset_of!(FreeBsdStat, st_birthtim),
+            host.stx_btime,
+        ),
+    ] {
+        if offset == std::mem::offset_of!(FreeBsdStat, st_birthtim)
+            && host.stx_mask & libc::STATX_BTIME == 0
+        {
+            continue;
+        }
+
+        write_bytes(&mut value, offset, &time.tv_sec.to_ne_bytes());
+        write_bytes(
+            &mut value,
+            offset + std::mem::offset_of!(libc::timespec, tv_nsec),
+            &i64::from(time.tv_nsec).to_ne_bytes(),
+        );
+    }
+
+    copy(address, &mut value, true)
+}
+
+fn write_bytes(buffer: &mut [u8], offset: usize, bytes: &[u8]) {
+    buffer[offset..offset + bytes.len()].copy_from_slice(bytes);
+}
+
+#[repr(C)]
+struct LinuxDirent {
+    ino: u64,
+    cookie: u64,
+    length: u16,
+    kind: u8,
+    name: [u8; 0],
+}
+
+#[repr(C)]
+struct FreeBsdDirent {
+    ino: u64,
+    cookie: u64,
+    length: u16,
+    kind: u8,
+    padding: u8,
+    name_length: u16,
+    padding2: u16,
+    name: [u8; 0],
+}
+
+pub fn getdirentries(args: [u64; 6]) -> SyscallResult {
+    const BUFFER_SIZE: usize = 8192;
+    const NAME_OFFSET: usize = std::mem::offset_of!(FreeBsdDirent, name);
+
+    let [fd, address, capacity, base, ..] = args;
+    let position =
+        unsafe { linux::syscall(libc::SYS_lseek, [fd, 0, libc::SEEK_CUR as u64, 0, 0, 0]) }?.rax;
+    let mut entries = [0u8; BUFFER_SIZE];
+    let count = unsafe {
+        linux::syscall(
+            libc::SYS_getdents64,
+            [
+                fd,
+                entries.as_mut_ptr() as u64,
+                entries.len() as u64,
+                0,
+                0,
+                0,
+            ],
+        )
+    }?
+    .rax as usize;
+
+    let mut output = Vec::with_capacity(count);
+    let mut remaining = &entries[..count];
+    let mut cookie = position;
+
+    while !remaining.is_empty() {
+        let length_offset = std::mem::offset_of!(LinuxDirent, length);
+        let length = u16::from_ne_bytes(
+            remaining[length_offset..][..size_of::<u16>()]
+                .try_into()
+                .unwrap(),
+        ) as usize;
+        let record = &remaining[..length];
+        let name = &record[std::mem::offset_of!(LinuxDirent, name)..];
+        let size = name.iter().position(|&byte| byte == 0).ok_or(errno::EIO)?;
+        let padded = (NAME_OFFSET + size + 1).next_multiple_of(align_of::<FreeBsdDirent>());
+        let start = output.len();
+
+        if (start + padded) as u64 > capacity {
+            unsafe {
+                linux::syscall(
+                    libc::SYS_lseek,
+                    [fd, cookie, libc::SEEK_SET as u64, 0, 0, 0],
+                )
+            }?;
+            if start == 0 {
+                return Err(errno::EINVAL);
+            }
+            break;
+        }
+
+        output.resize(start + padded, 0);
+        let entry = &mut output[start..];
+        let prefix = std::mem::offset_of!(LinuxDirent, length);
+        entry[..prefix].copy_from_slice(&record[..prefix]);
+        write_bytes(
+            entry,
+            std::mem::offset_of!(FreeBsdDirent, length),
+            &(padded as u16).to_ne_bytes(),
+        );
+        entry[std::mem::offset_of!(FreeBsdDirent, kind)] =
+            record[std::mem::offset_of!(LinuxDirent, kind)];
+        write_bytes(
+            entry,
+            std::mem::offset_of!(FreeBsdDirent, name_length),
+            &(size as u16).to_ne_bytes(),
+        );
+        write_bytes(entry, NAME_OFFSET, &name[..size]);
+
+        let cookie_offset = std::mem::offset_of!(LinuxDirent, cookie);
+        cookie = u64::from_ne_bytes(record[cookie_offset..prefix].try_into().unwrap());
+        remaining = &remaining[length..];
+    }
+
+    if base != 0 {
+        copy(base, &mut position.to_ne_bytes(), true)?;
+    }
+
+    if !output.is_empty() {
+        copy(address, &mut output, true)?;
+    }
+
+    errno::from_linux(output.len() as u64)
+}
+
+pub fn chdir(args: [u64; 6]) -> SyscallResult {
+    unsafe { linux::syscall(libc::SYS_chdir, args) }
+}
+
+pub fn fchdir(args: [u64; 6]) -> SyscallResult {
+    unsafe { linux::syscall(libc::SYS_fchdir, args) }
 }

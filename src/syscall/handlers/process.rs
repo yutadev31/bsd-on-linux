@@ -2,7 +2,7 @@ use nix::libc::{self, SYS_exit_group, SYS_fork, SYS_getrandom};
 
 use crate::{
     loader::stack,
-    syscall::{SyscallResult, errno, handler, linux},
+    syscall::{SyscallResult, errno, guest::copy, handler, linux},
 };
 
 pub fn fork() -> SyscallResult {
@@ -21,38 +21,6 @@ pub fn fork() -> SyscallResult {
 pub fn exit(args: [u64; 6]) -> ! {
     let _ = unsafe { linux::syscall(SYS_exit_group, args) };
     unreachable!()
-}
-
-// Let the kernel validate guest pointers before reading or writing them.
-fn copy(address: u64, bytes: &mut [u8], write: bool) -> SyscallResult {
-    let local = libc::iovec {
-        iov_base: bytes.as_mut_ptr().cast(),
-        iov_len: bytes.len(),
-    };
-    let remote = libc::iovec {
-        iov_base: address as *mut libc::c_void,
-        iov_len: bytes.len(),
-    };
-
-    let count = unsafe {
-        let pid = libc::getpid();
-
-        if write {
-            libc::process_vm_writev(pid, &local, 1, &remote, 1, 0)
-        } else {
-            libc::process_vm_readv(pid, &local, 1, &remote, 1, 0)
-        }
-    };
-
-    if count == -1 {
-        return Err(errno::translate(nix::errno::Errno::last_raw()));
-    }
-
-    if count != bytes.len() as isize {
-        return Err(errno::translate(libc::EFAULT));
-    }
-
-    errno::from_linux(0)
 }
 
 pub fn thr_self(args: [u64; 6]) -> SyscallResult {
@@ -111,4 +79,20 @@ pub fn sysctl(args: [u64; 6]) -> SyscallResult {
 
 pub fn getrandom(args: [u64; 6]) -> SyscallResult {
     unsafe { linux::syscall(SYS_getrandom, args) }
+}
+
+pub fn getuid(args: [u64; 6]) -> SyscallResult {
+    unsafe { linux::syscall(libc::SYS_getuid, args) }
+}
+
+pub fn geteuid(args: [u64; 6]) -> SyscallResult {
+    unsafe { linux::syscall(libc::SYS_geteuid, args) }
+}
+
+pub fn getgid(args: [u64; 6]) -> SyscallResult {
+    unsafe { linux::syscall(libc::SYS_getgid, args) }
+}
+
+pub fn getegid(args: [u64; 6]) -> SyscallResult {
+    unsafe { linux::syscall(libc::SYS_getegid, args) }
 }
