@@ -23,13 +23,18 @@ impl AuxEntry {
     }
 }
 
-pub fn build_auxv(elf: &ElfBytes<'_, LittleEndian>, phdr_addr: u64, entry: u64) -> Vec<AuxEntry> {
+pub fn build_auxv(
+    elf: &ElfBytes<'_, LittleEndian>,
+    phdr_addr: u64,
+    entry: u64,
+    base: u64,
+) -> Vec<AuxEntry> {
     vec![
         AuxEntry::new(AT_PHDR, phdr_addr),
         AuxEntry::new(AT_PHENT, elf.ehdr.e_phentsize as u64),
         AuxEntry::new(AT_PHNUM, elf.ehdr.e_phnum as u64),
         AuxEntry::new(AT_PAGESZ, crate::page_size()),
-        AuxEntry::new(AT_BASE, 0),
+        AuxEntry::new(AT_BASE, base),
         AuxEntry::new(AT_FLAGS, 0),
         AuxEntry::new(AT_ENTRY, entry),
         AuxEntry::new(AT_EHDRFLAGS, elf.ehdr.e_flags as u64),

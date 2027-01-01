@@ -2,8 +2,15 @@ use nix::libc::{self, SYS_exit_group, SYS_fork, SYS_getrandom};
 
 use crate::{
     loader::stack,
-    syscall::{SyscallResult, errno, guest::copy, handler, linux},
+    syscall::{SyscallResult, SyscallReturn, errno, guest::copy, handler, linux},
 };
+
+pub fn issetugid() -> SyscallResult {
+    Ok(SyscallReturn {
+        rax: unsafe { libc::getauxval(libc::AT_SECURE) },
+        rdx: None,
+    })
+}
 
 pub fn fork() -> SyscallResult {
     let mut result = unsafe { linux::syscall(SYS_fork, [0; 6]) }?;

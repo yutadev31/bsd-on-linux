@@ -32,7 +32,11 @@ impl<'a> Elf<'a> {
         self.inner.ehdr.e_type == elf::abi::ET_DYN
     }
 
-    pub fn build_auxv(&self, bias: u64) -> anyhow::Result<Vec<auxv::AuxEntry>> {
+    pub fn interpreter(&self) -> Option<&std::path::Path> {
+        self.segments.interpreter
+    }
+
+    pub fn build_auxv(&self, bias: u64, base: u64) -> anyhow::Result<Vec<auxv::AuxEntry>> {
         let phdr_addr = match self.segments.phdr {
             Some(phdr) => phdr.p_vaddr,
             None => {
@@ -58,19 +62,17 @@ impl<'a> Elf<'a> {
         };
 
         let phdr_addr = phdr_addr.checked_add(bias).context("AT_PHDR overflow")?;
-        let entry = self
-            .inner
-            .ehdr
-            .e_entry
-            .checked_add(bias)
-            .context("AT_ENTRY overflow")?;
-        let auxv = build_auxv(&self.inner, phdr_addr, entry);
+        let auxv = build_auxv(&self.inner, phdr_addr, self.entry_point(bias)?, base);
 
         Ok(auxv)
     }
 
-    pub fn entry_point(&self, bias: u64) -> u64 {
-        self.inner.ehdr.e_entry + bias
+    pub fn entry_point(&self, bias: u64) -> anyhow::Result<u64> {
+        self.inner
+            .ehdr
+            .e_entry
+            .checked_add(bias)
+            .context("Entry point overflow")
     }
 
     pub fn load_segments(&self) -> &[LoadSegment<'a>] {

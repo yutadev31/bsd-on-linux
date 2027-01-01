@@ -47,6 +47,14 @@ pub fn mmap(mut args: [u64; 6]) -> SyscallResult {
     Ok(mapping)
 }
 
+pub fn mprotect(args: [u64; 6]) -> SyscallResult {
+    if args[2] & !7 != 0 {
+        return Err(libc::EINVAL);
+    }
+
+    unsafe { linux::syscall(libc::SYS_mprotect, args) }
+}
+
 pub fn munmap(args: [u64; 6]) -> SyscallResult {
     unsafe { linux::syscall(SYS_munmap, args) }
 }

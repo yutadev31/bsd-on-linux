@@ -1,4 +1,6 @@
-use anyhow::Context;
+use std::{ffi::CStr, os::unix::ffi::OsStrExt, path::Path};
+
+use anyhow::{Context, ensure};
 use elf::{
     ElfBytes,
     abi::{PT_INTERP, PT_LOAD, PT_PHDR},
@@ -7,6 +9,7 @@ use elf::{
 };
 
 pub struct ElfSegments<'a> {
+    pub interpreter: Option<&'a Path>,
     pub phdr: Option<ProgramHeader>,
     pub loads: Vec<LoadSegment<'a>>,
 }
@@ -19,6 +22,7 @@ pub struct LoadSegment<'a> {
 pub fn parse_segments<'a>(elf: &ElfBytes<'a, LittleEndian>) -> anyhow::Result<ElfSegments<'a>> {
     let segments = elf.segments().context("Missing program header table")?;
 
+    let mut interpreter = None;
     let mut phdr = None;
     let mut loads = Vec::new();
 
@@ -27,7 +31,21 @@ pub fn parse_segments<'a>(elf: &ElfBytes<'a, LittleEndian>) -> anyhow::Result<El
             PT_PHDR => {
                 phdr = Some(header);
             }
-            PT_INTERP => anyhow::bail!("Dynamic interpreter is unsupported"),
+            PT_INTERP => {
+                ensure!(interpreter.is_none(), "Duplicate PT_INTERP");
+                let name = CStr::from_bytes_with_nul(elf.segment_data(&header)?)
+                    .context("Invalid PT_INTERP")?;
+                let path = Path::new(std::ffi::OsStr::from_bytes(name.to_bytes()));
+                ensure!(
+                    path.is_absolute()
+                        && path.file_name().is_some()
+                        && !path
+                            .components()
+                            .any(|part| part == std::path::Component::ParentDir),
+                    "Invalid interpreter path"
+                );
+                interpreter = Some(path);
+            }
             PT_LOAD => {
                 anyhow::ensure!(header.p_filesz <= header.p_memsz, "Invalid PT_LOAD size");
 
@@ -44,5 +62,9 @@ pub fn parse_segments<'a>(elf: &ElfBytes<'a, LittleEndian>) -> anyhow::Result<El
         }
     }
 
-    Ok(ElfSegments { phdr, loads })
+    Ok(ElfSegments {
+        interpreter,
+        phdr,
+        loads,
+    })
 }
