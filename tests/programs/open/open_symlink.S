@@ -16,5 +16,11 @@ alias: .asciz "alias"
     # open(alias, O_RDONLY | O_NOFOLLOW)
     lea alias(%rip), %rdi
     mov $0x100, %esi
-    expect_error 5, 62 # ELOOP
+    expect_error 5, 31 # EMLINK
+
+    # openat(AT_FDCWD, alias, O_RDONLY | O_NOFOLLOW)
+    mov $-100, %rdi
+    lea alias(%rip), %rsi
+    mov $0x100, %edx
+    expect_error 499, 31 # EMLINK
     jmp success

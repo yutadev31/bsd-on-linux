@@ -4,7 +4,9 @@ use crate::syscall::{SyscallResult, SyscallReturn};
 
 pub const EIO: i32 = 5;
 pub const EINVAL: i32 = 22;
+pub const EMLINK: i32 = 31;
 pub const EOPNOTSUPP: i32 = 45;
+pub const ELOOP: i32 = 62;
 pub const ENOSYS: i32 = 78;
 
 pub fn from_linux(ret: u64) -> SyscallResult {
@@ -49,7 +51,7 @@ pub fn translate(errno: i32) -> i32 {
         libc::ETOOMANYREFS => 59,
         libc::ETIMEDOUT => 60,
         libc::ECONNREFUSED => 61,
-        libc::ELOOP => 62,
+        libc::ELOOP => ELOOP,
         libc::ENAMETOOLONG => 63,
         libc::EHOSTDOWN => 64,
         libc::EHOSTUNREACH => 65,
