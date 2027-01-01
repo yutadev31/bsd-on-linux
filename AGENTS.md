@@ -8,7 +8,10 @@
 - Run relevant checks and review the diff before committing.
 - Split work into separate commits when it contains distinct logical changes that can be reviewed independently.
 - Commit only task-related changes using English Conventional Commits.
-- For every task that modifies the repository, push the task branch and open a pull request using `gh pr create` before marking the task complete. No additional approval is required.
+- For every task that modifies the repository, push the task branch before marking the task complete. No additional approval is required.
+- Check for pull requests in all states for the current branch using `gh pr list --head <branch> --state all` before creating one.
+- Never create a new pull request if the current branch has an open pull request or a pull request closed without merging.
+- If the check succeeds and finds no such pull requests, open one using `gh pr create` before marking the task complete. Previously merged pull requests do not block creation.
 
 ## Git Restrictions
 
