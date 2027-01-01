@@ -9,7 +9,7 @@ import tempfile
 import time
 from contextlib import contextmanager
 
-from download_freebsd import download
+from download_freebsd import IMAGE, download
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -68,7 +68,7 @@ def compare(name, expected, actual):
 
 @contextmanager
 def guest(port):
-    image = ROOT / "target/freebsd-cloud.img"
+    image = ROOT / IMAGE
     if not image.exists():
         download(image)
 

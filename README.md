@@ -52,7 +52,7 @@ nix develop
 python3 scripts/differential.py
 ```
 
-On first use the runner downloads the FreeBSD 14.4 amd64 BASIC-CLOUDINIT UFS image, checks the archive against the official SHA256 checksum and caches the extracted disk at `target/freebsd-cloud.img`. You can also download it separately with `python3 scripts/download_freebsd.py`.
+On first use the runner downloads the FreeBSD 15.2 amd64 BASIC-CLOUDINIT UFS image, checks the archive against the official SHA256 checksum and caches the extracted disk at `target/freebsd-cloud-15.2-RELEASE.img`. You can also download it separately with `python3 scripts/download_freebsd.py`.
 
 The runner starts a temporary QEMU snapshot, provisions a test user with a fresh SSH key and waits for SSH on localhost port 2222. Use `-p` to select another port. QEMU stops when the runner exits.
 

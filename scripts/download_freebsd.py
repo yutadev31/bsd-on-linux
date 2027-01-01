@@ -10,8 +10,9 @@ import tempfile
 from pathlib import Path
 from urllib.request import urlopen
 
-RELEASE = "14.4-RELEASE"
+RELEASE = "15.2-RELEASE"
 BASE = f"https://download.freebsd.org/releases/VM-IMAGES/{RELEASE}/amd64/Latest"
+IMAGE = Path(f"target/freebsd-cloud-{RELEASE}.img")
 ARCHIVE = f"FreeBSD-{RELEASE}-amd64-BASIC-CLOUDINIT-ufs.raw.xz"
 
 
@@ -56,7 +57,7 @@ def download(output: Path):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "output", nargs="?", type=Path, default=Path("target/freebsd-cloud.img")
+        "output", nargs="?", type=Path, default=IMAGE
     )
     args = parser.parse_args()
 

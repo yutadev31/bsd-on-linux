@@ -3,7 +3,7 @@
 .balign 4
     .long 8, 4, 1 # NT_FREEBSD_ABI_TAG
     .asciz "FreeBSD"
-    .long 1404000 # FreeBSD 14.4
+    .long 1502000 # FreeBSD 15.2
 
 .include "check.inc"
 
