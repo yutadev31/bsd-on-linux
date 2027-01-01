@@ -25,6 +25,78 @@ pub fn fork() -> SyscallResult {
     Ok(result)
 }
 
+pub fn wait4(args: [u64; 6]) -> SyscallResult {
+    let [pid, status_ptr, options, usage_ptr, ..] = args;
+    let flags = crate::flags::wait4::to_linux(options as u32)?;
+
+    let (kind, id) = match pid as i32 {
+        -1 => (libc::P_ALL, 0),
+        group if group <= 0 => (libc::P_PGID, group.unsigned_abs()),
+        child => (libc::P_PID, child as u32),
+    };
+
+    // Linux waitid writes a 128-byte siginfo_t and accepts rusage as its fifth argument.
+    let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
+    let mut usage = [0u8; 144];
+    unsafe {
+        linux::syscall(
+            libc::SYS_waitid,
+            [
+                kind as u64,
+                id as u64,
+                &mut info as *mut libc::siginfo_t as u64,
+                flags as u64,
+                if usage_ptr == 0 {
+                    0
+                } else {
+                    usage.as_mut_ptr() as u64
+                },
+                0,
+            ],
+        )
+    }?;
+
+    let child = unsafe { info.si_pid() };
+    if child == 0 {
+        return errno::from_linux(0);
+    }
+
+    if status_ptr != 0 {
+        let value = unsafe { info.si_status() };
+        let status = match info.si_code {
+            libc::CLD_EXITED => value << 8,
+            libc::CLD_KILLED => freebsd_signal(value),
+            libc::CLD_DUMPED => freebsd_signal(value) | 0x80,
+            libc::CLD_STOPPED | libc::CLD_TRAPPED => freebsd_signal(value) << 8 | 0x7f,
+            libc::CLD_CONTINUED => 0x13,
+            _ => return Err(errno::EIO),
+        };
+
+        copy(status_ptr, &mut status.to_ne_bytes(), true)?;
+    }
+
+    if usage_ptr != 0 {
+        copy(usage_ptr, &mut usage, true)?;
+    }
+
+    errno::from_linux(child as u64)
+}
+
+fn freebsd_signal(signal: i32) -> i32 {
+    match signal {
+        7 => 10,
+        10 => 30,
+        12 => 31,
+        16 | 29 => 23,
+        17..=22 => signal + 3,
+        23 => 16,
+        30 => 19,
+        31 => 12,
+        32..=64 => signal + 31,
+        _ => signal,
+    }
+}
+
 pub fn exit(args: [u64; 6]) -> ! {
     let _ = unsafe { linux::syscall(SYS_exit_group, args) };
     unreachable!()
