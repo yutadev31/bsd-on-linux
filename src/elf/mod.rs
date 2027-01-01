@@ -28,7 +28,11 @@ impl<'a> Elf<'a> {
         Ok(Self { inner, segments })
     }
 
-    pub fn build_auxv(&self) -> anyhow::Result<Vec<auxv::AuxEntry>> {
+    pub fn is_dynamic(&self) -> bool {
+        self.inner.ehdr.e_type == elf::abi::ET_DYN
+    }
+
+    pub fn build_auxv(&self, bias: u64) -> anyhow::Result<Vec<auxv::AuxEntry>> {
         let phdr_addr = match self.segments.phdr {
             Some(phdr) => phdr.p_vaddr,
             None => {
@@ -53,13 +57,20 @@ impl<'a> Elf<'a> {
             }
         };
 
-        let auxv = build_auxv(&self.inner, phdr_addr);
+        let phdr_addr = phdr_addr.checked_add(bias).context("AT_PHDR overflow")?;
+        let entry = self
+            .inner
+            .ehdr
+            .e_entry
+            .checked_add(bias)
+            .context("AT_ENTRY overflow")?;
+        let auxv = build_auxv(&self.inner, phdr_addr, entry);
 
         Ok(auxv)
     }
 
-    pub fn entry_point(&self) -> u64 {
-        self.inner.ehdr.e_entry
+    pub fn entry_point(&self, bias: u64) -> u64 {
+        self.inner.ehdr.e_entry + bias
     }
 
     pub fn load_segments(&self) -> &[LoadSegment<'a>] {

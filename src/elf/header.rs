@@ -1,7 +1,7 @@
 use anyhow::bail;
 use elf::{
     ElfBytes,
-    abi::{ELFOSABI_FREEBSD, EM_X86_64, ET_EXEC},
+    abi::{ELFOSABI_FREEBSD, EM_X86_64, ET_DYN, ET_EXEC},
     endian::LittleEndian,
     file::Class,
 };
@@ -18,9 +18,9 @@ pub fn validate_elf_header(elf: &ElfBytes<'_, LittleEndian>) -> anyhow::Result<(
         );
     }
 
-    if elf.ehdr.e_type != ET_EXEC {
+    if !matches!(elf.ehdr.e_type, ET_EXEC | ET_DYN) {
         bail!(
-            "Unsupported ELF type: expected ET_EXEC, got {}",
+            "Unsupported ELF type: expected ET_EXEC or ET_DYN, got {}",
             elf.ehdr.e_type
         );
     }

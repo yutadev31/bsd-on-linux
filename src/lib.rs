@@ -46,7 +46,7 @@ pub fn execute_elf(args: Vec<String>) -> anyhow::Result<()> {
 
     let layouts = plan_segment_layouts(segments.iter().map(|segment| &segment.header))?;
 
-    let mut mapped_regions = map_segments(&layouts)?;
+    let (mut mapped_regions, bias) = map_segments(&layouts, elf.is_dynamic())?;
 
     copy_segment_data(
         segments.iter().map(|segment| segment.data),
@@ -56,7 +56,7 @@ pub fn execute_elf(args: Vec<String>) -> anyhow::Result<()> {
 
     protect_segments(&layouts, &mapped_regions)?;
 
-    let auxv = elf.build_auxv()?;
+    let auxv = elf.build_auxv(bias)?;
 
     let stack = Stack::allocate(STACK_SIZE)?;
 
@@ -76,7 +76,7 @@ pub fn execute_elf(args: Vec<String>) -> anyhow::Result<()> {
 
     let stack_pointer = unsafe { build_initial_stack(&stack, &args, &envs, &auxv)? };
 
-    let entry = elf.entry_point();
+    let entry = elf.entry_point(bias);
 
     init_syscall_dispatch()?;
 

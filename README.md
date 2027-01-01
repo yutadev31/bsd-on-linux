@@ -23,7 +23,7 @@ Currently, binaries must meet the following requirements:
 - **ELF class:** ELF64 (64-bit)
 - **Byte order:** Little-endian
 - **OS ABI:** FreeBSD (`ELFOSABI_FREEBSD`)
-- **ELF type:** Executable (`ET_EXEC`)
+- **ELF type:** Executable (`ET_EXEC`) or position-independent executable (`ET_DYN`)
 - **Linking:** Statically linked
 - **Program headers:** Without `PT_PHDR`, a `PT_LOAD` segment must contain the entire program header table.
 

@@ -1,7 +1,7 @@
 use anyhow::Context;
 use elf::{
     ElfBytes,
-    abi::{PT_LOAD, PT_PHDR},
+    abi::{PT_INTERP, PT_LOAD, PT_PHDR},
     endian::LittleEndian,
     segment::ProgramHeader,
 };
@@ -27,7 +27,14 @@ pub fn parse_segments<'a>(elf: &ElfBytes<'a, LittleEndian>) -> anyhow::Result<El
             PT_PHDR => {
                 phdr = Some(header);
             }
+            PT_INTERP => anyhow::bail!("Dynamic interpreter is unsupported"),
             PT_LOAD => {
+                anyhow::ensure!(header.p_filesz <= header.p_memsz, "Invalid PT_LOAD size");
+
+                if header.p_memsz == 0 {
+                    continue;
+                }
+
                 loads.push(LoadSegment {
                     header,
                     data: elf.segment_data(&header)?,

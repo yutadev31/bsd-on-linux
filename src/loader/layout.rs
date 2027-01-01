@@ -4,10 +4,6 @@ fn align_down(value: u64, align: u64) -> u64 {
     value & !(align - 1)
 }
 
-fn align_up(value: u64, align: u64) -> u64 {
-    (value + align - 1) & !(align - 1)
-}
-
 pub struct SegmentLayout {
     pub page_start: u64,
     pub page_end: u64,
@@ -38,19 +34,27 @@ pub fn plan_segment_layouts<'a>(
 
     let layouts = program_headers
         .into_iter()
-        .map(|ph| SegmentLayout {
-            page_start: align_down(ph.p_vaddr, page_size),
-            page_end: align_up(ph.p_vaddr + ph.p_memsz, page_size),
+        .map(|ph| {
+            let end = ph
+                .p_vaddr
+                .checked_add(ph.p_memsz)
+                .and_then(|end| end.checked_add(page_size - 1))
+                .ok_or_else(|| anyhow::anyhow!("PT_LOAD address overflow"))?;
 
-            vaddr: ph.p_vaddr,
-            offset: ph.p_offset,
+            Ok(SegmentLayout {
+                page_start: align_down(ph.p_vaddr, page_size),
+                page_end: align_down(end, page_size),
 
-            filesz: ph.p_filesz,
-            memsz: ph.p_memsz,
+                vaddr: ph.p_vaddr,
+                offset: ph.p_offset,
 
-            flags: ph.p_flags,
+                filesz: ph.p_filesz,
+                memsz: ph.p_memsz,
+
+                flags: ph.p_flags,
+            })
         })
-        .collect();
+        .collect::<anyhow::Result<Vec<_>>>()?;
 
     Ok(layouts)
 }

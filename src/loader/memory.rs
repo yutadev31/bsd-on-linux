@@ -19,8 +19,61 @@ impl Drop for MappedRegion {
     }
 }
 
-pub fn map_segments(layouts: &[SegmentLayout]) -> anyhow::Result<Vec<MappedRegion>> {
-    layouts.iter().map(map_segment).collect()
+pub fn map_segments(
+    layouts: &[SegmentLayout],
+    dynamic: bool,
+) -> anyhow::Result<(Vec<MappedRegion>, u64)> {
+    if !dynamic {
+        return Ok((
+            layouts
+                .iter()
+                .map(map_segment)
+                .collect::<anyhow::Result<_>>()?,
+            0,
+        ));
+    }
+
+    let start = layouts
+        .iter()
+        .map(|layout| layout.page_start)
+        .min()
+        .context("Missing PT_LOAD")?;
+    let end = layouts
+        .iter()
+        .map(|layout| layout.page_end)
+        .max()
+        .context("Missing PT_LOAD")?;
+    let len = NonZeroUsize::new(usize::try_from(end - start)?).context("Empty image")?;
+
+    let addr = unsafe {
+        mmap_anonymous(
+            None,
+            len,
+            ProtFlags::PROT_NONE,
+            MapFlags::MAP_PRIVATE | MapFlags::MAP_ANONYMOUS,
+        )?
+    };
+
+    let region = MappedRegion {
+        addr,
+        len: len.get(),
+    };
+    let bias = (addr.as_ptr() as u64)
+        .checked_sub(start)
+        .context("Invalid load bias")?;
+
+    for layout in layouts {
+        let ptr = unsafe { addr.byte_add((layout.page_start - start) as usize) };
+        unsafe {
+            mprotect(
+                ptr,
+                layout.mapping_size() as usize,
+                ProtFlags::PROT_READ | ProtFlags::PROT_WRITE,
+            )?;
+        }
+    }
+
+    Ok((vec![region], bias))
 }
 
 fn map_segment(layout: &SegmentLayout) -> anyhow::Result<MappedRegion> {
@@ -57,10 +110,18 @@ pub fn copy_segment_data<'a>(
     layouts: &[SegmentLayout],
     regions: &mut [MappedRegion],
 ) -> anyhow::Result<()> {
-    ensure!(layouts.len() == regions.len(), "Segment count mismatch");
+    let start = layouts
+        .iter()
+        .map(|layout| layout.page_start)
+        .min()
+        .context("Missing PT_LOAD")?;
 
-    for ((data, layout), region) in data.into_iter().zip(layouts.iter()).zip(regions.iter_mut()) {
-        copy_segment(data, layout, region)?;
+    for (index, (data, layout)) in data.into_iter().zip(layouts).enumerate() {
+        let shared = regions.len() == 1;
+        let region = &mut regions[if shared { 0 } else { index }];
+        let base = if shared { start } else { layout.page_start };
+
+        copy_segment(data, layout, region, base)?;
     }
 
     Ok(())
@@ -70,9 +131,10 @@ fn copy_segment(
     data: &[u8],
     layout: &SegmentLayout,
     region: &mut MappedRegion,
+    base: u64,
 ) -> anyhow::Result<()> {
     let filesz = usize::try_from(layout.filesz)?;
-    let page_offset = usize::try_from(layout.vaddr - layout.page_start)?;
+    let page_offset = usize::try_from(layout.vaddr - base)?;
 
     ensure!(
         page_offset <= region.len && filesz <= region.len - page_offset,
@@ -109,16 +171,30 @@ fn to_prot_flags(flags: u32) -> ProtFlags {
 }
 
 pub fn protect_segments(layouts: &[SegmentLayout], regions: &[MappedRegion]) -> anyhow::Result<()> {
-    for (layout, region) in layouts.iter().zip(regions.iter()) {
-        protect_segment(layout, region)?;
-    }
+    let start = layouts
+        .iter()
+        .map(|layout| layout.page_start)
+        .min()
+        .context("Missing PT_LOAD")?;
 
-    Ok(())
-}
+    for (index, layout) in layouts.iter().enumerate() {
+        let ptr = if regions.len() == 1 {
+            unsafe {
+                regions[0]
+                    .addr
+                    .byte_add((layout.page_start - start) as usize)
+            }
+        } else {
+            regions[index].addr
+        };
 
-fn protect_segment(layout: &SegmentLayout, region: &MappedRegion) -> anyhow::Result<()> {
-    unsafe {
-        mprotect(region.addr, region.len, to_prot_flags(layout.flags))?;
+        unsafe {
+            mprotect(
+                ptr,
+                layout.mapping_size() as usize,
+                to_prot_flags(layout.flags),
+            )?;
+        }
     }
 
     Ok(())
