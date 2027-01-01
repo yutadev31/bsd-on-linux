@@ -1,8 +1,20 @@
-use std::{sync::mpsc, thread};
+use std::{
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        mpsc,
+    },
+    thread,
+};
 
 use nix::libc;
 
 use crate::syscall::{SyscallResult, errno, guest::copy, handler, linux};
+
+static LIVE_THREADS: AtomicUsize = AtomicUsize::new(1);
+
+pub fn reset_after_fork() {
+    LIVE_THREADS.store(1, Ordering::Relaxed);
+}
 
 // Save the host ABI's callee-saved registers on its own stack.
 std::arch::global_asm!(
@@ -19,11 +31,11 @@ std::arch::global_asm!(
     "mov rsp, rdx",
     "wrfsbase rcx",
     "call rsi",
+    "lock dec qword ptr [rip + {live_threads}]",
+    "mov rsp, gs:[8]",
+    "resume:",
     "mov rax, gs:[0]",
     "wrfsbase rax",
-    "mov rsp, gs:[8]",
-    "xor eax, eax",
-    "resume:",
     "pop r15",
     "pop r14",
     "pop r13",
@@ -31,10 +43,11 @@ std::arch::global_asm!(
     "pop rbx",
     "pop rbp",
     "ret",
+    live_threads = sym LIVE_THREADS,
 );
 
 unsafe extern "C" {
-    fn enter_thread(arg: u64, entry: u64, stack: u64, tls: u64) -> u64;
+    fn enter_thread(arg: u64, entry: u64, stack: u64, tls: u64);
     pub fn resume();
 }
 
@@ -87,7 +100,14 @@ pub fn thr_new(args: [u64; 6]) -> SyscallResult {
             };
 
             let result = setup().map(|_| ());
-            if ready.send(result).is_err() || result.is_err() {
+            if result.is_err() {
+                let _ = ready.send(result);
+                return;
+            }
+
+            LIVE_THREADS.fetch_add(1, Ordering::Relaxed);
+            if ready.send(result).is_err() {
+                LIVE_THREADS.fetch_sub(1, Ordering::Relaxed);
                 return;
             }
 
@@ -95,12 +115,10 @@ pub fn thr_new(args: [u64; 6]) -> SyscallResult {
 
             handler::block_dispatch();
             unsafe {
-                let address = enter_thread(arg, entry, stack, tls);
+                enter_thread(arg, entry, stack, tls);
                 if rustix::thread::disable_syscall_user_dispatch().is_err() {
                     libc::_exit(1);
                 }
-
-                exit(address);
             }
         })
         .map_err(|e| errno::translate(e.raw_os_error().unwrap_or(libc::EAGAIN)))?;
@@ -109,10 +127,17 @@ pub fn thr_new(args: [u64; 6]) -> SyscallResult {
     errno::from_linux(0)
 }
 
-pub fn exit(address: u64) {
+pub fn exit(address: u64) -> bool {
     if address != 0 && copy(address, &mut 1u64.to_ne_bytes(), true).is_ok() {
         let _ = umtx_op([address, 3, i32::MAX as u64, 0, 0, 0]);
     }
+
+    // Exactly one caller must return to guest code when all threads exit.
+    LIVE_THREADS
+        .try_update(Ordering::Relaxed, Ordering::Relaxed, |count| {
+            (count > 1).then_some(count - 1)
+        })
+        .is_ok()
 }
 
 pub fn umtx_op(args: [u64; 6]) -> SyscallResult {

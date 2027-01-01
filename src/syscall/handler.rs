@@ -93,25 +93,27 @@ extern "C" fn handler(_signal: c_int, info: *mut siginfo_t, context: *mut c_void
 
     let syscall = Syscall { number, args };
 
-    if number == super::numbers::SYS_THR_EXIT {
-        let stack = state().host_stack.load(Ordering::Relaxed);
-        if stack == 0 {
-            super::handlers::thread::exit(args[0]);
-            unsafe {
-                let _ = super::linux::syscall(libc::SYS_exit, [0; 6]);
+    let result = if number == super::numbers::SYS_THR_EXIT {
+        if !super::handlers::thread::exit(args[0]) {
+            super::errno::from_linux(0)
+        } else {
+            let stack = state().host_stack.load(Ordering::Relaxed);
+            if stack == 0 {
+                unsafe {
+                    let _ = super::linux::syscall(libc::SYS_exit, [0; 6]);
+                }
+                unreachable!()
             }
-            unreachable!()
+
+            // Return through sigreturn before resuming the host thread.
+            let regs = &mut uc.uc_mcontext.gregs;
+            regs[libc::REG_RIP as usize] = super::handlers::thread::resume as *const () as i64;
+            regs[libc::REG_RSP as usize] = stack as i64;
+            return;
         }
-
-        // Return through sigreturn before resuming the host thread.
-        let regs = &mut uc.uc_mcontext.gregs;
-        regs[libc::REG_RIP as usize] = super::handlers::thread::resume as *const () as i64;
-        regs[libc::REG_RSP as usize] = stack as i64;
-        regs[REG_RAX as usize] = args[0] as i64;
-        return;
-    }
-
-    let result = dispatch(syscall, &mut uc.uc_sigmask);
+    } else {
+        dispatch(syscall, &mut uc.uc_sigmask)
+    };
 
     let regs = &mut uc.uc_mcontext.gregs;
 
