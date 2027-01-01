@@ -1,4 +1,4 @@
-use anyhow::anyhow;
+use anyhow::Context;
 use elf::{ElfBytes, endian::LittleEndian};
 
 use crate::elf::{
@@ -29,12 +29,31 @@ impl<'a> Elf<'a> {
     }
 
     pub fn build_auxv(&self, page_size: u64) -> anyhow::Result<Vec<auxv::AuxEntry>> {
-        let phdr = self
-            .segments
-            .phdr
-            .ok_or_else(|| anyhow!("Missing PT_PHDR segment"))?;
+        let phdr_addr = match self.segments.phdr {
+            Some(phdr) => phdr.p_vaddr,
+            None => {
+                let header = &self.inner.ehdr;
+                let size = u64::from(header.e_phnum) * u64::from(header.e_phentsize);
 
-        let auxv = build_auxv(&self.inner, phdr.p_vaddr, page_size);
+                self.segments
+                    .loads
+                    .iter()
+                    .find_map(|load| {
+                        let segment = &load.header;
+                        let offset = header.e_phoff.checked_sub(segment.p_offset)?;
+                        let remaining = segment.p_filesz.checked_sub(offset)?;
+
+                        if size > remaining {
+                            return None;
+                        }
+
+                        segment.p_vaddr.checked_add(offset)
+                    })
+                    .context("Program header table is not mapped by a PT_LOAD segment")?
+            }
+        };
+
+        let auxv = build_auxv(&self.inner, phdr_addr, page_size);
 
         Ok(auxv)
     }

@@ -25,7 +25,7 @@ Currently, binaries must meet the following requirements:
 - **OS ABI:** FreeBSD (`ELFOSABI_FREEBSD`)
 - **ELF type:** Executable (`ET_EXEC`)
 - **Linking:** Statically linked
-- **Program headers:** A `PT_PHDR` segment must be present.
+- **Program headers:** Without `PT_PHDR`, a `PT_LOAD` segment must contain the entire program header table.
 
 Only a limited subset of FreeBSD system calls is currently implemented. Binaries that meet the above requirements are not guaranteed to run correctly.
 

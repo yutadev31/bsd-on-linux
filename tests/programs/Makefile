@@ -7,7 +7,13 @@ BINARIES := $(patsubst %.S,$(OUT)/%,$(SOURCES))
 
 .PHONY: all clean
 
-all: $(BINARIES)
+all: $(BINARIES) $(OUT)/hello-no-phdr
+
+$(OUT)/hello-no-phdr: hello.S no-phdr.ld
+	mkdir -p $(OUT)
+	$(CC) --target=$(TARGET) -fuse-ld=lld \
+		-nostdlib -static \
+		-Wl,-e,_start,-T,no-phdr.ld -o $@ $<
 
 $(OUT)/%: %.S
 	mkdir -p $(OUT)
