@@ -568,6 +568,7 @@ pub fn ioctl(mut args: [u64; 6]) -> SyscallResult {
         0x4004_667f => libc::FIONREAD,
         0x8004_667e => libc::FIONBIO,
         0x4004_6677 => libc::TIOCOUTQ, // FIONWRITE
+        0x402c_7413 => return get_termios(args[0], args[2]), // TIOCGETA
         0x2000_740d => libc::TIOCEXCL,
         0x2000_740e => libc::TIOCNXCL,
         0x2000_7461 => {
@@ -590,4 +591,103 @@ pub fn ioctl(mut args: [u64; 6]) -> SyscallResult {
 
     args[1] = request;
     unsafe { linux::syscall(libc::SYS_ioctl, args) }
+}
+
+fn get_termios(fd: u64, address: u64) -> SyscallResult {
+    let mut settings = std::mem::MaybeUninit::<libc::termios>::uninit();
+
+    if unsafe { libc::tcgetattr(fd as i32, settings.as_mut_ptr()) } == -1 {
+        return Err(errno::translate(nix::errno::Errno::last_raw()));
+    }
+
+    let settings = unsafe { settings.assume_init() };
+
+    // FreeBSD amd64 stores four flag words, 20 control characters and two speeds.
+    let mut output = [0u8; 44];
+    let mut input = settings.c_iflag & 0x1ff;
+    input |= (settings.c_iflag & libc::IXON) >> 1;
+    input |= (settings.c_iflag & libc::IXOFF) >> 2;
+    input |= (settings.c_iflag & libc::IXANY) << 1;
+    input |= (settings.c_iflag & libc::IMAXBEL) >> 1;
+    input |= (settings.c_iflag & libc::IUTF8) >> 1;
+
+    let mut control = (settings.c_cflag & 0xff0) << 4;
+    control |= (settings.c_cflag & libc::CRTSCTS) >> 15;
+    control |= (settings.c_cflag & libc::CRTSCTS) >> 14;
+
+    let mut local = 0;
+    for (flag, bit) in [
+        (libc::ECHOKE, 0),
+        (libc::ECHOE, 1),
+        (libc::ECHOK, 2),
+        (libc::ECHO, 3),
+        (libc::ECHONL, 4),
+        (libc::ECHOPRT, 5),
+        (libc::ECHOCTL, 6),
+        (libc::ISIG, 7),
+        (libc::ICANON, 8),
+        (libc::IEXTEN, 10),
+        (libc::EXTPROC, 11),
+        (libc::TOSTOP, 22),
+        (libc::FLUSHO, 23),
+        (libc::PENDIN, 29),
+        (libc::NOFLSH, 31),
+    ] {
+        if settings.c_lflag & flag != 0 {
+            local |= 1u32 << bit;
+        }
+    }
+
+    let speed = |rate: u32| match rate {
+        0..=15 => [
+            0, 50, 75, 110, 134, 150, 200, 300, 600, 1200, 1800, 2400, 4800, 9600, 19200, 38400,
+        ][rate as usize],
+        4097..=4111 => [
+            57600, 115200, 230400, 460800, 500000, 576000, 921600, 1000000, 1152000, 1500000,
+            2000000, 2500000, 3000000, 3500000, 4000000,
+        ][rate as usize - 4097],
+        _ => 0,
+    };
+
+    for (offset, value) in [
+        (0, input),
+        (4, (settings.c_oflag & libc::OPOST) | ((settings.c_oflag & libc::ONLCR) >> 1)),
+        (8, control),
+        (12, local),
+        (36, speed(unsafe { libc::cfgetispeed(&settings) })),
+        (40, speed(unsafe { libc::cfgetospeed(&settings) })),
+    ] {
+        output[offset..offset + 4].copy_from_slice(&value.to_ne_bytes());
+    }
+
+    output[16..36].fill(0xff);
+    for (index, source) in [
+        libc::VEOF,
+        libc::VEOL,
+        libc::VEOL2,
+        libc::VERASE,
+        libc::VWERASE,
+        libc::VKILL,
+        libc::VREPRINT,
+        libc::VINTR,
+        libc::VQUIT,
+        libc::VSUSP,
+        libc::VSTART,
+        libc::VSTOP,
+        libc::VLNEXT,
+        libc::VDISCARD,
+        libc::VMIN,
+        libc::VTIME,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let target = [0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 12, 13, 14, 15, 16, 17][index];
+        let value = settings.c_cc[source];
+        if value != 0 || target >= 16 {
+            output[16 + target] = value;
+        }
+    }
+
+    copy(address, &mut output, true)
 }
