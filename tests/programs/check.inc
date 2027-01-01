@@ -21,6 +21,7 @@ fail:
 success:
     xor %edi, %edi
 finish:
+    # exit(status)
     mov $1, %eax
     syscall
     ud2
