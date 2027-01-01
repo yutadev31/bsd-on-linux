@@ -39,10 +39,10 @@ pub fn ftruncate(args: [u64; 6]) -> SyscallResult {
 }
 
 pub fn open(mut args: [u64; 6]) -> SyscallResult {
-    let [_, options, ..] = &mut args;
-    *options = flags::open::to_linux(*options as u32)? as u64;
+    args[1] = flags::open::to_linux(args[1] as u32)? as u64;
 
-    unsafe { linux::syscall(SYS_open, args) }
+    let result = unsafe { linux::syscall(SYS_open, args) };
+    translate_open_error(result, libc::AT_FDCWD as u64, args[0], args[1])
 }
 
 pub fn openat(mut args: [u64; 6]) -> SyscallResult {
@@ -50,7 +50,32 @@ pub fn openat(mut args: [u64; 6]) -> SyscallResult {
     *dirfd = flags::fstatat::dirfd_to_linux(*dirfd as i32) as u64;
     *options = flags::open::to_linux(*options as u32)? as u64;
 
-    unsafe { linux::syscall(libc::SYS_openat, args) }
+    let result = unsafe { linux::syscall(libc::SYS_openat, args) };
+    translate_open_error(result, args[0], args[1], args[2])
+}
+
+fn translate_open_error(result: SyscallResult, dirfd: u64, path: u64, flags: u64) -> SyscallResult {
+    if !matches!(result, Err(errno::ELOOP)) || flags as i32 & libc::O_NOFOLLOW == 0 {
+        return result;
+    }
+
+    // Linux also returns ELOOP for cycles in intermediate path components.
+    let mut stat = std::mem::MaybeUninit::<libc::stat>::uninit();
+    let lookup = [
+        dirfd,
+        path,
+        stat.as_mut_ptr() as u64,
+        libc::AT_SYMLINK_NOFOLLOW as u64,
+        0,
+        0,
+    ];
+    unsafe { linux::syscall(libc::SYS_newfstatat, lookup)? };
+    let mode = unsafe { stat.assume_init() }.st_mode;
+    if mode & libc::S_IFMT == libc::S_IFLNK {
+        return Err(errno::EMLINK);
+    }
+
+    result
 }
 
 pub fn close(args: [u64; 6]) -> SyscallResult {
