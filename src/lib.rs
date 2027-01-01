@@ -41,6 +41,7 @@ pub fn execute_elf(args: Vec<String>) -> anyhow::Result<()> {
         b"HOME=/root",
         b"USER=root",
         b"TERM=xterm-256color",
+        b"TERMPATH=sysroot/usr/share/misc/termcap",
         b"LANG=C",
     ];
 
