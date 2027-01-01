@@ -41,6 +41,10 @@ impl<'a> Elf<'a> {
         Ok(auxv)
     }
 
+    pub fn entry_point(&self) -> u64 {
+        self.inner.ehdr.e_entry
+    }
+
     pub fn load_segments(&self) -> &[LoadSegment<'a>] {
         &self.load_segments
     }

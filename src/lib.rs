@@ -1,17 +1,21 @@
-use std::{fs, path::Path};
+use std::{fs, path::Path, sync::atomic::Ordering};
 
 use anyhow::anyhow;
 use nix::unistd::{SysconfVar, sysconf};
+use rustix::thread::SysCallUserDispatchFastSwitch;
 
 use crate::{
+    dispatch::{SELECTOR, init_syscall_dispatch},
     elf::Elf,
     loader::{
+        entry::enter_elf,
         layout::plan_segment_layouts,
         memory::{copy_segment_data, map_segments, protect_segments},
         stack::{STACK_SIZE, Stack, build_initial_stack},
     },
 };
 
+mod dispatch;
 mod elf;
 mod loader;
 
@@ -39,7 +43,7 @@ pub fn execute_elf(path: &Path) -> anyhow::Result<()> {
     let auxv = elf.build_auxv(page_size)?;
 
     let stack = Stack::allocate(STACK_SIZE)?;
-    let args = ["/rescue/echo", "Hello", "World"];
+    let args = ["/usr/bin/hello"];
     let envs = [
         "PATH=/bin:/usr/bin:/rescue",
         "HOME=/root",
@@ -48,7 +52,18 @@ pub fn execute_elf(path: &Path) -> anyhow::Result<()> {
         "LANG=C",
     ];
 
-    unsafe { build_initial_stack(&stack, &args, &envs, &auxv)? };
+    let stack_pointer = unsafe { build_initial_stack(&stack, &args, &envs, &auxv)? };
 
-    Ok(())
+    let entry = elf.entry_point();
+
+    init_syscall_dispatch()?;
+
+    SELECTOR.store(
+        SysCallUserDispatchFastSwitch::Block as u8,
+        Ordering::Relaxed,
+    );
+
+    unsafe {
+        enter_elf(entry as usize, stack_pointer);
+    }
 }

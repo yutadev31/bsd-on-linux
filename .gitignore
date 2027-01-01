@@ -3,3 +3,6 @@ sysroot/
 
 /result
 /target
+
+*.o
+hello

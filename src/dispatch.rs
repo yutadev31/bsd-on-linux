@@ -1,0 +1,78 @@
+use std::{
+    ffi::{c_int, c_void},
+    sync::atomic::{AtomicU8, Ordering},
+};
+
+use anyhow::anyhow;
+use nix::{
+    libc::{self, REG_RAX, siginfo_t, ucontext_t},
+    sys::signal::{SaFlags, SigAction, SigHandler, SigSet, Signal, sigaction},
+    unistd::{SysconfVar, sysconf},
+};
+use rustix::thread::{SysCallUserDispatchFastSwitch, enable_syscall_user_dispatch};
+
+pub static SELECTOR: AtomicU8 = AtomicU8::new(0);
+
+static ALLOWED_REGION: [u8; 1] = [0];
+
+extern "C" fn handler(_signal: c_int, info: *mut siginfo_t, context: *mut c_void) {
+    SELECTOR.store(
+        SysCallUserDispatchFastSwitch::Allow as u8,
+        Ordering::Relaxed,
+    );
+
+    unsafe {
+        let uc = &mut *context.cast::<ucontext_t>();
+        uc.uc_mcontext.gregs[REG_RAX as usize] = 12345;
+    }
+
+    let captured_syscall = unsafe { (*info).si_syscall() };
+
+    SELECTOR.store(
+        SysCallUserDispatchFastSwitch::Block as u8,
+        Ordering::Relaxed,
+    );
+}
+
+pub fn init_syscall_dispatch() -> anyhow::Result<()> {
+    let sa = SigAction::new(
+        SigHandler::SigAction(handler),
+        SaFlags::SA_SIGINFO,
+        SigSet::empty(),
+    );
+
+    unsafe {
+        sigaction(Signal::SIGSYS, &sa)?;
+    }
+
+    let restorer = get_signal_restorer()?;
+
+    let page_size =
+        sysconf(SysconfVar::PAGE_SIZE)?.ok_or_else(|| anyhow!("Failed to get page size"))? as usize;
+
+    let start = restorer & !(page_size - 1);
+
+    let allowed_region = unsafe { std::slice::from_raw_parts(start as *const u8, page_size) };
+
+    unsafe {
+        enable_syscall_user_dispatch(&allowed_region, &SELECTOR)?;
+    }
+
+    Ok(())
+}
+
+fn get_signal_restorer() -> anyhow::Result<usize> {
+    let mut sa: libc::sigaction = unsafe { std::mem::zeroed() };
+
+    let result = unsafe { libc::sigaction(libc::SIGSYS, std::ptr::null(), &mut sa) };
+
+    if result == -1 {
+        return Err(std::io::Error::last_os_error().into());
+    }
+
+    let restorer = sa
+        .sa_restorer
+        .ok_or_else(|| anyhow::anyhow!("Missing signal restorer"))?;
+
+    Ok(restorer as usize)
+}

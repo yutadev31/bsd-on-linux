@@ -15,5 +15,12 @@ pkgs.mkShell {
 
     rustToolchain
     tombi
+
+    binutils
+    llvmPackages.clang-unwrapped
+    llvmPackages.lld
   ];
+
+  FREEBSD_CC = "${pkgs.llvmPackages.clang-unwrapped}/bin/clang";
+  FREEBSD_LD = "${pkgs.llvmPackages.lld}/bin/ld.lld";
 }
