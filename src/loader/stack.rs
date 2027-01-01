@@ -1,14 +1,27 @@
-use std::{ffi::c_void, num::NonZeroUsize, ptr::NonNull};
-
-use anyhow::{anyhow, ensure};
-use nix::{
-    sys::mman::{MapFlags, ProtFlags, mmap_anonymous, mprotect},
-    unistd::{SysconfVar, sysconf},
+use std::{
+    ffi::c_void,
+    num::NonZeroUsize,
+    ptr::NonNull,
+    sync::atomic::{AtomicUsize, Ordering},
 };
+
+use anyhow::ensure;
+use nix::sys::mman::{MapFlags, ProtFlags, mmap_anonymous, mprotect};
 
 use crate::elf::AuxEntry;
 
 pub const STACK_SIZE: usize = 8 * 1024 * 1024;
+
+static ACTIVE_TOP: AtomicUsize = AtomicUsize::new(0);
+static ACTIVE_SIZE: AtomicUsize = AtomicUsize::new(0);
+
+pub fn active_top() -> usize {
+    ACTIVE_TOP.load(Ordering::Relaxed)
+}
+
+pub fn active_size() -> usize {
+    ACTIVE_SIZE.load(Ordering::Relaxed)
+}
 
 pub struct Stack {
     base: NonNull<c_void>,
@@ -30,13 +43,12 @@ impl Stack {
     }
 
     pub fn allocate(size: usize) -> anyhow::Result<Self> {
-        let guard_size = sysconf(SysconfVar::PAGE_SIZE)?
-            .ok_or_else(|| anyhow!("Failed to get page size"))? as usize;
+        let guard_size = crate::page_size() as usize;
 
         let base = unsafe {
             mmap_anonymous(
                 None,
-                NonZeroUsize::new(STACK_SIZE + guard_size).unwrap(),
+                NonZeroUsize::new(size + guard_size).unwrap(),
                 ProtFlags::PROT_READ | ProtFlags::PROT_WRITE,
                 MapFlags::MAP_PRIVATE | MapFlags::MAP_STACK,
             )?
@@ -44,11 +56,14 @@ impl Stack {
 
         let stack = Self {
             base,
-            size,
+            size: size + guard_size,
             guard_size,
         };
 
         stack.protect()?;
+
+        ACTIVE_TOP.store(stack.top(), Ordering::Relaxed);
+        ACTIVE_SIZE.store(stack.size(), Ordering::Relaxed);
 
         Ok(stack)
     }
@@ -63,6 +78,9 @@ impl Stack {
 
 impl Drop for Stack {
     fn drop(&mut self) {
+        ACTIVE_TOP.store(0, Ordering::Relaxed);
+        ACTIVE_SIZE.store(0, Ordering::Relaxed);
+
         unsafe {
             let _ = nix::sys::mman::munmap(self.base, self.size);
         }

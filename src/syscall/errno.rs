@@ -15,9 +15,11 @@ pub fn from_linux(ret: u64) -> SyscallResult {
         });
     }
 
-    let errno = -(ret as i32);
+    Err(translate(-(ret as i32)))
+}
 
-    Err(match errno {
+pub fn translate(errno: i32) -> i32 {
+    match errno {
         1..=10 | 12..=34 => errno,
         libc::EDEADLK => 11,
         libc::EAGAIN => 35,
@@ -71,5 +73,5 @@ pub fn from_linux(ret: u64) -> SyscallResult {
         libc::ENOTRECOVERABLE => 95,
         libc::EOWNERDEAD => 96,
         _ => EIO,
-    })
+    }
 }

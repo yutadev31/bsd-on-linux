@@ -1,4 +1,4 @@
-use nix::libc::{SYS_close, SYS_open, SYS_read, SYS_write};
+use nix::libc::{SYS_close, SYS_open, SYS_read, SYS_write, SYS_writev};
 
 use crate::{
     flags,
@@ -21,4 +21,8 @@ pub fn open(mut args: [u64; 6]) -> SyscallResult {
 
 pub fn close(args: [u64; 6]) -> SyscallResult {
     unsafe { linux::syscall(SYS_close, args) }
+}
+
+pub fn writev(args: [u64; 6]) -> SyscallResult {
+    unsafe { linux::syscall(SYS_writev, args) }
 }

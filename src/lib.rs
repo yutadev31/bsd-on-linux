@@ -1,4 +1,8 @@
-use std::{fs, path::Path, sync::atomic::Ordering};
+use std::{
+    fs,
+    path::Path,
+    sync::atomic::{AtomicU64, Ordering},
+};
 
 use anyhow::anyhow;
 use nix::unistd::{SysconfVar, sysconf};
@@ -20,7 +24,19 @@ mod flags;
 mod loader;
 mod syscall;
 
+static PAGE_SIZE: AtomicU64 = AtomicU64::new(0);
+
+fn page_size() -> u64 {
+    PAGE_SIZE.load(Ordering::Relaxed)
+}
+
 pub fn execute_elf(args: Vec<String>) -> anyhow::Result<()> {
+    let size = sysconf(SysconfVar::PAGE_SIZE)?
+        .filter(|size| *size > 0)
+        .ok_or_else(|| anyhow!("Failed to get page size"))?;
+
+    PAGE_SIZE.store(size as u64, Ordering::Relaxed);
+
     let mut args = args;
 
     let file_data = fs::read(&args[0])?;
@@ -40,10 +56,7 @@ pub fn execute_elf(args: Vec<String>) -> anyhow::Result<()> {
 
     protect_segments(&layouts, &mapped_regions)?;
 
-    let page_size =
-        sysconf(SysconfVar::PAGE_SIZE)?.ok_or_else(|| anyhow!("Failed to get page size"))? as u64;
-
-    let auxv = elf.build_auxv(page_size)?;
+    let auxv = elf.build_auxv()?;
 
     let stack = Stack::allocate(STACK_SIZE)?;
 

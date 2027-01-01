@@ -4,10 +4,13 @@ pub unsafe fn enter_elf(entry: usize, stack_pointer: usize) -> ! {
     unsafe {
         asm!(
             "mov rsp, {stack}",
+            "mov rdi, rsp",
+            "sub rsp, 8",
+            "xor esi, esi",
             "xor rbp, rbp",
-            "jmp {entry}",
+            "jmp rax",
             stack = in(reg) stack_pointer,
-            entry = in(reg) entry,
+            in("rax") entry,
             options(noreturn),
         );
     }

@@ -1,6 +1,4 @@
-use anyhow::anyhow;
 use elf::segment::ProgramHeader;
-use nix::unistd::{SysconfVar, sysconf};
 
 fn align_down(value: u64, align: u64) -> u64 {
     value & !(align - 1)
@@ -36,8 +34,7 @@ impl SegmentLayout {
 pub fn plan_segment_layouts<'a>(
     program_headers: impl IntoIterator<Item = &'a ProgramHeader>,
 ) -> anyhow::Result<Vec<SegmentLayout>> {
-    let page_size =
-        sysconf(SysconfVar::PAGE_SIZE)?.ok_or_else(|| anyhow!("Failed to get page size"))? as u64;
+    let page_size = crate::page_size();
 
     let layouts = program_headers
         .into_iter()

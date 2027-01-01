@@ -2,7 +2,10 @@ use crate::syscall::{
     Syscall, SyscallResult,
     errno::ENOSYS,
     handlers,
-    numbers::{SYS_CLOSE, SYS_EXIT, SYS_FORK, SYS_OPEN, SYS_READ, SYS_WRITE},
+    numbers::{
+        SYS___SYSCTL, SYS_CLOSE, SYS_EXIT, SYS_FORK, SYS_GETRANDOM, SYS_GETRLIMIT, SYS_MINHERIT,
+        SYS_MMAP, SYS_MUNMAP, SYS_OPEN, SYS_READ, SYS_THR_SELF, SYS_WRITE, SYS_WRITEV,
+    },
 };
 
 pub fn dispatch(syscall: Syscall) -> SyscallResult {
@@ -13,6 +16,14 @@ pub fn dispatch(syscall: Syscall) -> SyscallResult {
         SYS_WRITE => handlers::fs::write(syscall.args),
         SYS_OPEN => handlers::fs::open(syscall.args),
         SYS_CLOSE => handlers::fs::close(syscall.args),
+        SYS_WRITEV => handlers::fs::writev(syscall.args),
+        SYS_GETRANDOM => handlers::process::getrandom(syscall.args),
+        SYS_MMAP => handlers::memory::mmap(syscall.args),
+        SYS_MUNMAP => handlers::memory::munmap(syscall.args),
+        SYS_MINHERIT => handlers::memory::minherit(syscall.args),
+        SYS_GETRLIMIT => handlers::process::getrlimit(syscall.args),
+        SYS_THR_SELF => handlers::process::thr_self(syscall.args),
+        SYS___SYSCTL => handlers::process::sysctl(syscall.args),
         _ => Err(ENOSYS),
     }
 }

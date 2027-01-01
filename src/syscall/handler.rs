@@ -3,17 +3,36 @@ use std::{
     sync::atomic::{AtomicU8, AtomicUsize, Ordering},
 };
 
-use anyhow::anyhow;
 use nix::{
     libc::{
         self, REG_R8, REG_R9, REG_R10, REG_RAX, REG_RDI, REG_RDX, REG_RSI, siginfo_t, ucontext_t,
     },
     sys::signal::{SaFlags, SigAction, SigHandler, SigSet, Signal, sigaction},
-    unistd::{SysconfVar, sysconf},
 };
 use rustix::thread::{SysCallUserDispatchFastSwitch, enable_syscall_user_dispatch};
 
 use crate::syscall::{Syscall, dispatch::dispatch};
+
+#[unsafe(no_mangle)]
+static HOST_FS: AtomicUsize = AtomicUsize::new(0);
+
+// FreeBSD libc can change FS directly. Restore host TLS before entering Rust.
+std::arch::global_asm!(
+"trampoline:",
+"push rbx",
+"rdfsbase rbx",
+"mov rax, [rip + HOST_FS]",
+"wrfsbase rax",
+"call {handler}",
+"wrfsbase rbx",
+"pop rbx",
+"ret",
+handler = sym handler,
+);
+
+unsafe extern "C" {
+    fn trampoline(a: i32, b: *mut siginfo_t, c: *mut c_void);
+}
 
 pub static SELECTOR: AtomicU8 = AtomicU8::new(0);
 
@@ -65,8 +84,23 @@ extern "C" fn handler(_signal: c_int, info: *mut siginfo_t, context: *mut c_void
 }
 
 pub fn init_syscall_dispatch() -> anyhow::Result<()> {
+    if unsafe { libc::getauxval(libc::AT_HWCAP2) } & 2 == 0 {
+        return Err(anyhow::anyhow!("FSGSBASE is required for guest TLS"));
+    }
+
+    let fs: usize;
+    unsafe {
+        std::arch::asm!("rdfsbase {}",out(reg) fs);
+    }
+    HOST_FS.store(fs, Ordering::Relaxed);
+
     let sa = SigAction::new(
-        SigHandler::SigAction(handler),
+        SigHandler::SigAction(unsafe {
+            std::mem::transmute::<
+                unsafe extern "C" fn(i32, *mut siginfo_t, *mut c_void),
+                extern "C" fn(i32, *mut siginfo_t, *mut c_void),
+            >(trampoline)
+        }),
         SaFlags::SA_SIGINFO,
         SigSet::empty(),
     );
@@ -77,8 +111,7 @@ pub fn init_syscall_dispatch() -> anyhow::Result<()> {
 
     let restorer = get_signal_restorer()?;
 
-    let page_size =
-        sysconf(SysconfVar::PAGE_SIZE)?.ok_or_else(|| anyhow!("Failed to get page size"))? as usize;
+    let page_size = crate::page_size() as usize;
 
     let start = restorer & !(page_size - 1);
 

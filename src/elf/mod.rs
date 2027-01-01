@@ -28,7 +28,7 @@ impl<'a> Elf<'a> {
         Ok(Self { inner, segments })
     }
 
-    pub fn build_auxv(&self, page_size: u64) -> anyhow::Result<Vec<auxv::AuxEntry>> {
+    pub fn build_auxv(&self) -> anyhow::Result<Vec<auxv::AuxEntry>> {
         let phdr_addr = match self.segments.phdr {
             Some(phdr) => phdr.p_vaddr,
             None => {
@@ -53,7 +53,7 @@ impl<'a> Elf<'a> {
             }
         };
 
-        let auxv = build_auxv(&self.inner, phdr_addr, page_size);
+        let auxv = build_auxv(&self.inner, phdr_addr);
 
         Ok(auxv)
     }
