@@ -6,7 +6,7 @@ use nix::{
     unistd::{SysconfVar, sysconf},
 };
 
-use crate::elf::auxv::AuxEntry;
+use crate::elf::AuxEntry;
 
 pub const STACK_SIZE: usize = 8 * 1024 * 1024;
 

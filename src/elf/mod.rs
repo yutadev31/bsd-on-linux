@@ -7,9 +7,11 @@ use crate::elf::{
     segment::{ElfSegments, LoadSegment, parse_segments},
 };
 
-pub mod auxv;
+mod auxv;
 mod header;
-pub mod segment;
+mod segment;
+
+pub use auxv::AuxEntry;
 
 pub struct Elf<'a> {
     inner: ElfBytes<'a, LittleEndian>,
