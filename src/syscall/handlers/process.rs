@@ -82,12 +82,13 @@ pub fn wait4(args: [u64; 6]) -> SyscallResult {
     errno::from_linux(child as u64)
 }
 
-fn freebsd_signal(signal: i32) -> i32 {
+pub(super) const fn freebsd_signal(signal: i32) -> i32 {
     match signal {
         7 => 10,
         10 => 30,
         12 => 31,
-        16 | 29 => 23,
+        16 => 23,
+        29 => 16,
         17..=22 => signal + 3,
         23 => 16,
         30 => 19,
