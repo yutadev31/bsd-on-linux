@@ -312,6 +312,17 @@ pub fn getdirentries(args: [u64; 6]) -> SyscallResult {
     errno::from_linux(output.len() as u64)
 }
 
+pub fn getcwd(args: [u64; 6]) -> SyscallResult {
+    let size = args[1] as u32;
+    if size < 2 {
+        return Err(libc::ERANGE);
+    }
+
+    // Linux returns the byte count including the terminator. FreeBSD returns zero.
+    unsafe { linux::syscall(libc::SYS_getcwd, [args[0], size.into(), 0, 0, 0, 0]) }?;
+    errno::from_linux(0)
+}
+
 pub fn chdir(args: [u64; 6]) -> SyscallResult {
     unsafe { linux::syscall(libc::SYS_chdir, args) }
 }
