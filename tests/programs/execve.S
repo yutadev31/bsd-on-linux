@@ -15,6 +15,7 @@ _start:
     cmpb $'t', (%rdi)
     je check
 
+    # execve(missing, argv, envp)
     lea missing(%rip), %rdi
     lea argv(%rip), %rsi
     lea envp(%rip), %rdx
@@ -24,6 +25,7 @@ _start:
     cmp $2, %eax
     jne fail
 
+    # execve(argv[0], argv, envp)
     mov 8(%r12), %rdi
     lea argv(%rip), %rsi
     lea envp(%rip), %rdx
@@ -45,5 +47,6 @@ check:
     jne fail
     xor %edi, %edi
 exit:
+    # exit(status)
     mov $1, %eax
     syscall

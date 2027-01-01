@@ -16,12 +16,14 @@ received:
 .section .text
 .global _start
 _start:
+    # clock_gettime(CLOCK_MONOTONIC, time)
     mov $232, %eax
     mov $4, %edi
     lea time(%rip), %rsi
     syscall
     jc fail
 
+    # gettimeofday(time, NULL)
     mov $116, %eax
     lea time(%rip), %rdi
     xor %esi, %esi
@@ -30,11 +32,13 @@ _start:
     cmpq $0, time(%rip)
     je fail
 
+    # nanosleep(delay, NULL)
     mov $240, %eax
     lea delay(%rip), %rdi
     syscall
     jc fail
 
+    # sigaction(SIGUSR1, action, NULL)
     mov $416, %eax
     mov $30, %edi
     lea action(%rip), %rsi
@@ -42,16 +46,20 @@ _start:
     syscall
     jc fail
 
+    # sigprocmask(SIG_BLOCK, mask, NULL)
     mov $340, %eax
     mov $1, %edi
     lea mask(%rip), %rsi
     syscall
     jc fail
 
+    # getpid()
     mov $20, %eax
     syscall
     jc fail
     mov %eax, %edi
+
+    # kill(pid, SIGUSR1)
     mov $37, %eax
     mov $30, %esi
     syscall
@@ -59,6 +67,7 @@ _start:
     cmpl $0, received(%rip)
     jne fail
 
+    # sigprocmask(SIG_UNBLOCK, mask, NULL)
     mov $340, %eax
     mov $2, %edi
     lea mask(%rip), %rsi
@@ -72,6 +81,7 @@ _start:
 fail:
     mov $1, %edi
 exit:
+    # exit(status)
     mov $1, %eax
     syscall
 

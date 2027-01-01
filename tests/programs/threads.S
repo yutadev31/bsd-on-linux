@@ -24,6 +24,7 @@ stack:
 .section .text
 .global _start
 _start:
+    # thr_new(params, 104)
     mov $455, %eax
     lea params(%rip), %rdi
     mov $104, %esi
@@ -36,6 +37,7 @@ _start:
     cmp child_tid(%rip), %rax
     jne fail
 
+    # _umtx_op(done, UMTX_OP_WAIT, 0, 16, delay)
     mov $454, %eax
     lea done(%rip), %rdi
     mov $2, %esi
@@ -48,6 +50,7 @@ _start:
     jne fail
 
     # A mismatched private wait returns immediately.
+    # _umtx_op(done, UMTX_OP_WAIT_UINT_PRIVATE, 0, 16, delay)
     mov $454, %eax
     lea done(%rip), %rdi
     mov $15, %esi
@@ -56,6 +59,7 @@ _start:
     jc fail
 
     # A matching wait with a zero timeout returns ETIMEDOUT.
+    # _umtx_op(done, UMTX_OP_WAIT_UINT_PRIVATE, 1, 16, zero_timeout)
     mov $454, %eax
     mov $1, %edx
     lea zero_timeout(%rip), %r8
@@ -72,6 +76,8 @@ child:
     jne fail
     cmpq $123, %fs:0
     jne fail
+
+    # thr_self(rsp - 8)
     mov $432, %eax
     lea -8(%rsp), %rdi
     syscall
@@ -80,11 +86,13 @@ child:
     cmp child_tid(%rip), %rax
     jne fail
 
+    # thr_exit(done)
     mov $431, %eax
     lea done(%rip), %rdi
     syscall
 fail:
     mov $1, %edi
 exit:
+    # exit(status)
     mov $1, %eax
     syscall
