@@ -210,6 +210,62 @@ pub fn symlinkat(mut args: [u64; 6]) -> SyscallResult {
     unsafe { linux::syscall(libc::SYS_symlinkat, args) }
 }
 
+pub fn access(args: [u64; 6]) -> SyscallResult {
+    unsafe { linux::syscall(libc::SYS_access, args) }
+}
+
+pub fn readlink(args: [u64; 6]) -> SyscallResult {
+    unsafe { linux::syscall(libc::SYS_readlink, args) }
+}
+
+pub fn mkdir(args: [u64; 6]) -> SyscallResult {
+    unsafe { linux::syscall(libc::SYS_mkdir, args) }
+}
+
+pub fn rmdir(args: [u64; 6]) -> SyscallResult {
+    unsafe { linux::syscall(libc::SYS_rmdir, args) }
+}
+
+pub fn renameat(mut args: [u64; 6]) -> SyscallResult {
+    let [source_fd, _, target_fd, ..] = &mut args;
+    *source_fd = flags::fstatat::dirfd_to_linux(*source_fd as i32) as u64;
+    *target_fd = flags::fstatat::dirfd_to_linux(*target_fd as i32) as u64;
+
+    unsafe { linux::syscall(libc::SYS_renameat, args) }
+}
+
+pub fn unlinkat(mut args: [u64; 6]) -> SyscallResult {
+    const AT_REMOVEDIR: u32 = 0x800;
+
+    args[0] = flags::fstatat::dirfd_to_linux(args[0] as i32) as u64;
+    args[2] = match args[2] as u32 {
+        0 => 0,
+        AT_REMOVEDIR => libc::AT_REMOVEDIR as u64,
+        _ => return Err(errno::EINVAL),
+    };
+
+    unsafe { linux::syscall(libc::SYS_unlinkat, args) }
+}
+
+pub fn lpathconf(args: [u64; 6]) -> SyscallResult {
+    const PC_ACL_NFS4: i32 = 64;
+
+    if args[1] as i32 != PC_ACL_NFS4 {
+        return Err(errno::EINVAL);
+    }
+
+    let mut stat = std::mem::MaybeUninit::<libc::stat>::uninit();
+    unsafe {
+        linux::syscall(
+            libc::SYS_lstat,
+            [args[0], stat.as_mut_ptr() as u64, 0, 0, 0, 0],
+        )?;
+    }
+
+    // The compatibility layer does not expose NFSv4 ACLs.
+    Ok(crate::syscall::SyscallReturn { rax: 0, rdx: None })
+}
+
 pub fn unlink(args: [u64; 6]) -> SyscallResult {
     unsafe { linux::syscall(libc::SYS_unlink, args) }
 }
