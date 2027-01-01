@@ -6,5 +6,5 @@ buffer: .zero 1
     # __getcwd(buffer, 1)
     lea buffer(%rip), %rdi
     mov $1, %rsi
-    expect_error 326, 34 # ERANGE
+    expect_error 326, 22 # EINVAL
     jmp success

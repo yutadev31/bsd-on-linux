@@ -519,7 +519,7 @@ pub fn getdirentries(args: [u64; 6]) -> SyscallResult {
 pub fn getcwd(args: [u64; 6]) -> SyscallResult {
     let size = args[1] as u32;
     if size < 2 {
-        return Err(libc::ERANGE);
+        return Err(errno::EINVAL);
     }
 
     // Linux returns the byte count including the terminator. FreeBSD returns zero.
