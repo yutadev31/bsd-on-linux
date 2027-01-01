@@ -3,10 +3,10 @@ use crate::syscall::{
     errno::ENOSYS,
     handlers,
     numbers::{
-        SYS___SYSCTL, SYS_CHDIR, SYS_CLOSE, SYS_EXIT, SYS_FCHDIR, SYS_FORK, SYS_FSTAT, SYS_FSTATAT,
-        SYS_GETDIRENTRIES, SYS_GETEGID, SYS_GETEUID, SYS_GETGID, SYS_GETRANDOM, SYS_GETRLIMIT,
-        SYS_GETUID, SYS_ISSETUGID, SYS_MINHERIT, SYS_MMAP, SYS_MPROTECT, SYS_MUNMAP, SYS_OPEN,
-        SYS_READ, SYS_THR_SELF, SYS_WRITE, SYS_WRITEV,
+        SYS___SYSCTL, SYS_CHDIR, SYS_CLOSE, SYS_COPY_FILE_RANGE, SYS_EXIT, SYS_FCHDIR, SYS_FORK,
+        SYS_FSTAT, SYS_FSTATAT, SYS_GETDIRENTRIES, SYS_GETEGID, SYS_GETEUID, SYS_GETGID,
+        SYS_GETRANDOM, SYS_GETRLIMIT, SYS_GETUID, SYS_ISSETUGID, SYS_MINHERIT, SYS_MMAP,
+        SYS_MPROTECT, SYS_MUNMAP, SYS_OPEN, SYS_READ, SYS_THR_SELF, SYS_WRITE, SYS_WRITEV,
     },
 };
 
@@ -39,6 +39,7 @@ pub fn dispatch(syscall: Syscall) -> SyscallResult {
         SYS_FSTATAT => handlers::fs::fstatat(syscall.args),
         SYS_GETDIRENTRIES => handlers::fs::getdirentries(syscall.args),
         SYS_GETRANDOM => handlers::process::getrandom(syscall.args),
+        SYS_COPY_FILE_RANGE => handlers::fs::copy_file_range(syscall.args),
         _ => Err(ENOSYS),
     }
 }

@@ -28,6 +28,18 @@ pub fn writev(args: [u64; 6]) -> SyscallResult {
     unsafe { linux::syscall(SYS_writev, args) }
 }
 
+pub fn copy_file_range(args: [u64; 6]) -> SyscallResult {
+    if args[5] as u32 != 0 {
+        return Err(errno::EINVAL);
+    }
+
+    match unsafe { linux::syscall(libc::SYS_copy_file_range, args) } {
+        // FreeBSD reports unsupported file types as EINVAL.
+        Err(error) if error == libc::EXDEV || error == errno::EOPNOTSUPP => Err(errno::EINVAL),
+        result => result,
+    }
+}
+
 pub fn fstat(args: [u64; 6]) -> SyscallResult {
     let [fd, address, ..] = args;
     statx(fd, c"".as_ptr() as u64, libc::AT_EMPTY_PATH as u64, address)
