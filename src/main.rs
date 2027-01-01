@@ -1,11 +1,11 @@
 use std::env::args;
 
+use anyhow::ensure;
 use bsdonlinux::execute_elf;
 
 fn main() -> anyhow::Result<()> {
-    let mut args = args();
-    args.next();
+    let args = args().skip(1).collect::<Vec<_>>();
+    ensure!(!args.is_empty(), "Missing executable path");
 
-    let args = args.collect::<Vec<_>>();
-    execute_elf(args[0].clone(), args)
+    execute_elf(args)
 }

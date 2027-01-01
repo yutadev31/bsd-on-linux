@@ -19,10 +19,10 @@ mod elf;
 mod loader;
 mod syscall;
 
-pub fn execute_elf<P: AsRef<Path>>(path: P, args: Vec<String>) -> anyhow::Result<()> {
+pub fn execute_elf(args: Vec<String>) -> anyhow::Result<()> {
     let mut args = args;
 
-    let file_data = fs::read(path)?;
+    let file_data = fs::read(&args[0])?;
     let elf = Elf::parse(&file_data)?;
 
     let segments = elf.load_segments();
@@ -46,14 +46,12 @@ pub fn execute_elf<P: AsRef<Path>>(path: P, args: Vec<String>) -> anyhow::Result
 
     let stack = Stack::allocate(STACK_SIZE)?;
 
-    let path = Path::new(&args[0])
+    args[0] = Path::new(&args[0])
         .canonicalize()?
         .to_string_lossy()
-        .to_string();
+        .into_owned();
 
-    args[0] = path;
-
-    let args = args.iter().map(|s| s.as_str()).collect::<Vec<_>>();
+    let args = args.iter().map(String::as_str).collect::<Vec<_>>();
     let envs = [
         "PATH=/bin:/usr/bin:/rescue",
         "HOME=/root",
