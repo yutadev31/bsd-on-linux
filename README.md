@@ -24,7 +24,7 @@ Currently, binaries must meet the following requirements:
 - **Byte order:** Little-endian
 - **OS ABI:** FreeBSD (`ELFOSABI_FREEBSD`)
 - **ELF type:** Executable (`ET_EXEC`) or position-independent executable (`ET_DYN`)
-- **Linking:** Static executables and initial support for `PT_INTERP`. Run from the directory containing `sysroot`. The interpreter is loaded from `sysroot` and searches `sysroot/lib` and `sysroot/usr/lib`. Shared library loading is limited by syscall support, including `O_VERIFY` and file-backed `mmap`.
+- **Linking:** Static executables and initial support for `PT_INTERP`. Run from the directory containing `sysroot`. The interpreter is loaded from `sysroot` and searches `sysroot/lib` and `sysroot/usr/lib`. Shared library loading supports file-backed `mmap` and assumes no verification policy for `O_VERIFY`.
 - **Program headers:** Without `PT_PHDR`, a `PT_LOAD` segment must contain the entire program header table.
 
 Only a limited subset of FreeBSD system calls is currently implemented. Binaries that meet the above requirements are not guaranteed to run correctly.

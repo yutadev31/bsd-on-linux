@@ -11,7 +11,8 @@ pub fn to_linux(mut flags: u32) -> Result<i32, i32> {
         _ => return Err(EINVAL),
     };
 
-    flags &= !3;
+    // FreeBSD without a verification policy permits O_VERIFY opens.
+    flags &= !(3 | 0x0020_0000);
 
     // FreeBSD sys/sys/fcntl.h
     for (bsd, linux) in [
