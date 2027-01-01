@@ -50,6 +50,8 @@ pub fn dispatch(syscall: Syscall, mask: &mut nix::libc::sigset_t) -> SyscallResu
         SYS_SIGPROCMASK => handlers::signal::sigprocmask(syscall.args, mask),
         SYS_SIGACTION => handlers::signal::sigaction(syscall.args),
         SYS_THR_SELF => handlers::process::thr_self(syscall.args),
+        SYS__UMTX_OP => handlers::thread::umtx_op(syscall.args),
+        SYS_THR_NEW => handlers::thread::thr_new(syscall.args),
         SYS_PREAD => handlers::fs::pread(syscall.args),
         SYS_PWRITE => handlers::fs::pwrite(syscall.args),
         SYS_MMAP => handlers::memory::mmap(syscall.args),
