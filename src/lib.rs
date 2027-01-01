@@ -19,7 +19,9 @@ mod elf;
 mod loader;
 mod syscall;
 
-pub fn execute_elf(path: &Path) -> anyhow::Result<()> {
+pub fn execute_elf<P: AsRef<Path>>(path: P, args: Vec<String>) -> anyhow::Result<()> {
+    let mut args = args;
+
     let file_data = fs::read(path)?;
     let elf = Elf::parse(&file_data)?;
 
@@ -43,7 +45,15 @@ pub fn execute_elf(path: &Path) -> anyhow::Result<()> {
     let auxv = elf.build_auxv(page_size)?;
 
     let stack = Stack::allocate(STACK_SIZE)?;
-    let args = ["/usr/bin/hello"];
+
+    let path = Path::new(&args[0])
+        .canonicalize()?
+        .to_string_lossy()
+        .to_string();
+
+    args[0] = path;
+
+    let args = args.iter().map(|s| s.as_str()).collect::<Vec<_>>();
     let envs = [
         "PATH=/bin:/usr/bin:/rescue",
         "HOME=/root",
