@@ -192,7 +192,7 @@ pub fn getegid(args: [u64; 6]) -> SyscallResult {
 pub fn execve(args: [u64; 6]) -> SyscallResult {
     use std::{ffi::CStr, os::unix::ffi::OsStrExt};
 
-    let [path, mut argv, envp, ..] = args;
+    let [path, argv, envp, ..] = args;
     if argv == 0 {
         return Err(libc::EFAULT);
     }
@@ -213,19 +213,33 @@ pub fn execve(args: [u64; 6]) -> SyscallResult {
         CStr::from_bytes_until_nul(&bytes).map_err(|_| errno::translate(libc::ENAMETOOLONG))?;
 
     let mut host_args = vec![c"bsdonlinux:execve".as_ptr() as u64, name.as_ptr() as u64];
-    loop {
-        let mut pointer = [0; 8];
-        copy(argv, &mut pointer, false)?;
-        let pointer = u64::from_ne_bytes(pointer);
-        host_args.push(pointer);
-        if pointer == 0 {
-            break;
+    // Carry the guest environment in argv so the Linux loader never interprets it.
+    let mut append = |mut vector: u64| -> Result<usize, i32> {
+        let start = host_args.len();
+        while vector != 0 {
+            let mut pointer = [0; 8];
+            copy(vector, &mut pointer, false)?;
+            let pointer = u64::from_ne_bytes(pointer);
+            if pointer == 0 {
+                break;
+            }
+
+            host_args.push(pointer);
+            if host_args.len() > 262144 / 8 {
+                return Err(libc::E2BIG);
+            }
+
+            vector = vector.wrapping_add(8);
         }
-        if host_args.len() > 262144 / 8 {
-            return Err(libc::E2BIG);
-        }
-        argv = argv.wrapping_add(8);
-    }
+
+        Ok(host_args.len() - start)
+    };
+
+    let argc = append(argv)?;
+    append(envp)?;
+    let count = std::ffi::CString::new(argc.to_string()).map_err(|_| libc::EINVAL)?;
+    host_args.insert(2, count.as_ptr() as u64);
+    host_args.push(0);
 
     unsafe {
         linux::syscall(
@@ -252,7 +266,7 @@ pub fn execve(args: [u64; 6]) -> SyscallResult {
             [
                 c"/proc/self/exe".as_ptr() as u64,
                 host_args.as_ptr() as u64,
-                envp,
+                0,
                 0,
                 0,
                 0,

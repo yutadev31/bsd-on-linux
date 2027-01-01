@@ -37,7 +37,7 @@ pub fn execute_elf(args: Vec<String>) -> anyhow::Result<()> {
 
     let args = args.iter().map(|arg| arg.as_bytes()).collect::<Vec<_>>();
     let envs = vec![
-        b"PATH=/bin:/usr/bin:/rescue".as_slice(),
+        b"PATH=sysroot/bin:sysroot/usr/bin:sysroot/rescue".as_slice(),
         b"HOME=/root",
         b"USER=root",
         b"TERM=xterm-256color",
@@ -50,18 +50,12 @@ pub fn execute_elf(args: Vec<String>) -> anyhow::Result<()> {
 
 #[doc(hidden)]
 pub fn reexecute(path: &OsStr, args: &[std::ffi::OsString]) -> anyhow::Result<()> {
-    unsafe extern "C" {
-        static environ: *const *const std::ffi::c_char;
-    }
+    let (count, entries) = args.split_first().context("Missing argument count")?;
+    let count: usize = count.to_str().context("Invalid argument count")?.parse()?;
+    ensure!(count <= entries.len(), "Invalid argument count");
 
-    let mut envs = Vec::new();
-    unsafe {
-        let mut cursor = environ;
-        while !(*cursor).is_null() {
-            envs.push(std::ffi::CStr::from_ptr(*cursor).to_bytes());
-            cursor = cursor.add(1);
-        }
-    }
+    let (args, envs) = entries.split_at(count);
+    let envs = envs.iter().map(|entry| entry.as_encoded_bytes()).collect();
 
     let args = args
         .iter()
