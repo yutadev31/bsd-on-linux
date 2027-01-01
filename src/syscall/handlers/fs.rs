@@ -2,7 +2,7 @@ use core::arch::asm;
 
 use nix::libc::SYS_write;
 
-use crate::syscall::SyscallResult;
+use crate::syscall::{SyscallResult, errno};
 
 pub fn write(args: [u64; 6]) -> SyscallResult {
     let fd = args[0];
@@ -24,5 +24,5 @@ pub fn write(args: [u64; 6]) -> SyscallResult {
         );
     }
 
-    SyscallResult::Ok(ret)
+    errno::from_linux(ret)
 }
