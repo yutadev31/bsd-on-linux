@@ -11,6 +11,8 @@ use crate::syscall::{
 };
 
 pub fn dispatch(syscall: Syscall) -> SyscallResult {
+    // Keep the match arms in ascending order by FreeBSD syscall number.
+    // Implement syscall translation in syscall/handlers/.
     match syscall.number {
         SYS_EXIT => handlers::process::exit(syscall.args),
         SYS_FORK => handlers::process::fork(),
