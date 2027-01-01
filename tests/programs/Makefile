@@ -2,8 +2,10 @@ CC := $(FREEBSD_CC)
 TARGET := x86_64-unknown-freebsd
 OUT := ../../target/test-programs
 
-SOURCES := $(wildcard *.S)
-BINARIES := $(patsubst %.S,$(OUT)/%,$(SOURCES))
+SOURCES := $(wildcard *.S */*.S)
+BINARIES := $(patsubst %.S,$(OUT)/%,$(notdir $(SOURCES)))
+
+vpath %.S $(sort $(dir $(SOURCES)))
 
 .PHONY: all clean
 
