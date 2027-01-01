@@ -109,6 +109,11 @@ pub fn init_syscall_dispatch() -> anyhow::Result<()> {
         sigaction(Signal::SIGSYS, &sa)?;
     }
 
+    // execve from the SIGSYS handler preserves the handler's signal mask.
+    let mut signals = SigSet::empty();
+    signals.add(Signal::SIGSYS);
+    signals.thread_unblock()?;
+
     let restorer = get_signal_restorer()?;
 
     let page_size = crate::page_size() as usize;

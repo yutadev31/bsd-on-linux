@@ -110,12 +110,12 @@ impl StackBuilder {
         Ok(next)
     }
 
-    unsafe fn push_str(&mut self, s: &str) -> anyhow::Result<usize> {
-        ensure!(!s.contains('\0'), "Invalid string");
+    unsafe fn push_str(&mut self, s: &[u8]) -> anyhow::Result<usize> {
+        ensure!(!s.contains(&0), "Invalid string");
 
         unsafe {
             self.push_bytes(&[0])?;
-            self.push_bytes(s.as_bytes())
+            self.push_bytes(s)
         }
     }
 
@@ -126,8 +126,8 @@ impl StackBuilder {
 
 pub unsafe fn build_initial_stack(
     stack: &Stack,
-    args: &[&str],
-    envs: &[&str],
+    args: &[&[u8]],
+    envs: &[&[u8]],
     auxv: &[AuxEntry],
 ) -> anyhow::Result<usize> {
     let mut builder = StackBuilder {

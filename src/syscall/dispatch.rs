@@ -3,11 +3,12 @@ use crate::syscall::{
     errno::ENOSYS,
     handlers,
     numbers::{
-        SYS___GETCWD, SYS___SYSCTL, SYS_CHDIR, SYS_CLOSE, SYS_COPY_FILE_RANGE, SYS_EXIT,
-        SYS_FCHDIR, SYS_FORK, SYS_FSTAT, SYS_FSTATAT, SYS_GETDIRENTRIES, SYS_GETEGID, SYS_GETEUID,
-        SYS_GETGID, SYS_GETRANDOM, SYS_GETRLIMIT, SYS_GETUID, SYS_ISSETUGID, SYS_LINK, SYS_LINKAT,
-        SYS_MINHERIT, SYS_MMAP, SYS_MPROTECT, SYS_MUNMAP, SYS_OPEN, SYS_OPENAT, SYS_READ,
-        SYS_RENAME, SYS_SYMLINK, SYS_SYMLINKAT, SYS_THR_SELF, SYS_UNLINK, SYS_WRITE, SYS_WRITEV,
+        SYS___GETCWD, SYS___SYSCTL, SYS_CHDIR, SYS_CLOSE, SYS_COPY_FILE_RANGE, SYS_EXECVE,
+        SYS_EXIT, SYS_FCHDIR, SYS_FORK, SYS_FSTAT, SYS_FSTATAT, SYS_GETDIRENTRIES, SYS_GETEGID,
+        SYS_GETEUID, SYS_GETGID, SYS_GETRANDOM, SYS_GETRLIMIT, SYS_GETUID, SYS_ISSETUGID, SYS_LINK,
+        SYS_LINKAT, SYS_MINHERIT, SYS_MMAP, SYS_MPROTECT, SYS_MUNMAP, SYS_OPEN, SYS_OPENAT,
+        SYS_READ, SYS_RENAME, SYS_SYMLINK, SYS_SYMLINKAT, SYS_THR_SELF, SYS_UNLINK, SYS_WRITE,
+        SYS_WRITEV,
     },
 };
 
@@ -30,6 +31,7 @@ pub fn dispatch(syscall: Syscall) -> SyscallResult {
         SYS_GETEGID => handlers::process::getegid(syscall.args),
         SYS_SYMLINK => handlers::fs::symlink(syscall.args),
         SYS_GETGID => handlers::process::getgid(syscall.args),
+        SYS_EXECVE => handlers::process::execve(syscall.args),
         SYS_MUNMAP => handlers::memory::munmap(syscall.args),
         SYS_MPROTECT => handlers::memory::mprotect(syscall.args),
         SYS_WRITEV => handlers::fs::writev(syscall.args),

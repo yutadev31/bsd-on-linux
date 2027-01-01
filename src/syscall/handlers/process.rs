@@ -103,3 +103,75 @@ pub fn getgid(args: [u64; 6]) -> SyscallResult {
 pub fn getegid(args: [u64; 6]) -> SyscallResult {
     unsafe { linux::syscall(libc::SYS_getegid, args) }
 }
+
+pub fn execve(args: [u64; 6]) -> SyscallResult {
+    use std::{ffi::CStr, os::unix::ffi::OsStrExt};
+
+    let [path, mut argv, envp, ..] = args;
+    if argv == 0 {
+        return Err(libc::EFAULT);
+    }
+
+    let mut bytes = [0; 1024];
+    for (offset, byte) in bytes.iter_mut().enumerate() {
+        copy(
+            path.wrapping_add(offset as u64),
+            std::slice::from_mut(byte),
+            false,
+        )?;
+        if *byte == 0 {
+            break;
+        }
+    }
+
+    let name =
+        CStr::from_bytes_until_nul(&bytes).map_err(|_| errno::translate(libc::ENAMETOOLONG))?;
+
+    let mut host_args = vec![c"bsdonlinux:execve".as_ptr() as u64, name.as_ptr() as u64];
+    loop {
+        let mut pointer = [0; 8];
+        copy(argv, &mut pointer, false)?;
+        let pointer = u64::from_ne_bytes(pointer);
+        host_args.push(pointer);
+        if pointer == 0 {
+            break;
+        }
+        if host_args.len() > 262144 / 8 {
+            return Err(libc::E2BIG);
+        }
+        argv = argv.wrapping_add(8);
+    }
+
+    unsafe {
+        linux::syscall(
+            libc::SYS_faccessat2,
+            [
+                libc::AT_FDCWD as u64,
+                name.as_ptr() as u64,
+                libc::X_OK as u64,
+                libc::AT_EACCESS as u64,
+                0,
+                0,
+            ],
+        )?;
+    }
+
+    let path = std::ffi::OsStr::from_bytes(name.to_bytes());
+    let data = std::fs::read(path)
+        .map_err(|error| errno::translate(error.raw_os_error().unwrap_or(libc::EIO)))?;
+    crate::elf::Elf::parse(&data).map_err(|_| libc::ENOEXEC)?;
+
+    unsafe {
+        linux::syscall(
+            libc::SYS_execve,
+            [
+                c"/proc/self/exe".as_ptr() as u64,
+                host_args.as_ptr() as u64,
+                envp,
+                0,
+                0,
+                0,
+            ],
+        )
+    }
+}

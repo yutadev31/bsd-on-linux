@@ -1,4 +1,5 @@
 use std::{
+    ffi::OsStr,
     fs,
     path::Path,
     sync::atomic::{AtomicU64, Ordering},
@@ -31,15 +32,52 @@ fn page_size() -> u64 {
 }
 
 pub fn execute_elf(args: Vec<String>) -> anyhow::Result<()> {
+    let path = Path::new(&args[0]).canonicalize()?;
+    let mut args = args;
+    args[0] = path.to_string_lossy().into_owned();
+
+    let args = args.iter().map(|arg| arg.as_bytes()).collect::<Vec<_>>();
+    let envs = vec![
+        b"PATH=/bin:/usr/bin:/rescue".as_slice(),
+        b"HOME=/root",
+        b"USER=root",
+        b"TERM=xterm-256color",
+        b"LANG=C",
+    ];
+
+    run(&path, &args, envs, true)
+}
+
+#[doc(hidden)]
+pub fn reexecute(path: &OsStr, args: &[std::ffi::OsString]) -> anyhow::Result<()> {
+    unsafe extern "C" {
+        static environ: *const *const std::ffi::c_char;
+    }
+
+    let mut envs = Vec::new();
+    unsafe {
+        let mut cursor = environ;
+        while !(*cursor).is_null() {
+            envs.push(std::ffi::CStr::from_ptr(*cursor).to_bytes());
+            cursor = cursor.add(1);
+        }
+    }
+
+    let args = args
+        .iter()
+        .map(|arg| arg.as_encoded_bytes())
+        .collect::<Vec<_>>();
+    run(Path::new(path), &args, envs, false)
+}
+
+fn run(path: &Path, args: &[&[u8]], mut envs: Vec<&[u8]>, defaults: bool) -> anyhow::Result<()> {
     let size = sysconf(SysconfVar::PAGE_SIZE)?
         .filter(|size| *size > 0)
         .ok_or_else(|| anyhow!("Failed to get page size"))?;
 
     PAGE_SIZE.store(size as u64, Ordering::Relaxed);
 
-    let mut args = args;
-
-    let file_data = fs::read(&args[0])?;
+    let file_data = fs::read(path)?;
     let elf = Elf::parse(&file_data)?;
 
     let (_program, bias) = load_image(&elf)?;
@@ -68,25 +106,11 @@ pub fn execute_elf(args: Vec<String>) -> anyhow::Result<()> {
 
     let stack = Stack::allocate(STACK_SIZE)?;
 
-    args[0] = Path::new(&args[0])
-        .canonicalize()?
-        .to_string_lossy()
-        .into_owned();
-
-    let args = args.iter().map(String::as_str).collect::<Vec<_>>();
-    let mut envs = vec![
-        "PATH=/bin:/usr/bin:/rescue",
-        "HOME=/root",
-        "USER=root",
-        "TERM=xterm-256color",
-        "LANG=C",
-    ];
-
-    if elf.interpreter().is_some() {
-        envs.push("LD_LIBRARY_PATH=sysroot/lib:sysroot/usr/lib");
+    if defaults && elf.interpreter().is_some() {
+        envs.push(b"LD_LIBRARY_PATH=sysroot/lib:sysroot/usr/lib");
     }
 
-    let stack_pointer = unsafe { build_initial_stack(&stack, &args, &envs, &auxv)? };
+    let stack_pointer = unsafe { build_initial_stack(&stack, args, &envs, &auxv)? };
 
     init_syscall_dispatch()?;
 
