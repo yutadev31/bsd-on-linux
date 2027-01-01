@@ -15,6 +15,8 @@ $(OUT)/hello-no-phdr: hello.S no-phdr.ld
 		-nostdlib -static \
 		-Wl,-e,_start,-T,no-phdr.ld -o $@ $<
 
+$(OUT)/files $(OUT)/paths $(OUT)/process: check.inc
+
 $(OUT)/%: %.S
 	mkdir -p $(OUT)
 	$(CC) --target=$(TARGET) -fuse-ld=lld \

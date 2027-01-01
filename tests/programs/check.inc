@@ -1,0 +1,29 @@
+.macro call_sys number
+    mov $\number, %eax
+    syscall
+    jc fail
+.endm
+
+.macro expect value
+    cmp $\value, %rax
+    jne fail
+.endm
+
+.macro close_fd fd
+    mov \fd, %edi
+    call_sys 6
+.endm
+
+.text
+fail:
+    mov $1, %edi
+    jmp finish
+success:
+    xor %edi, %edi
+finish:
+    mov $1, %eax
+    syscall
+    ud2
+
+.global _start
+_start:
