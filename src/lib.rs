@@ -126,15 +126,16 @@ fn load_image(elf: &Elf<'_>) -> anyhow::Result<(Vec<MappedRegion>, u64)> {
 
     let layouts = plan_segment_layouts(segments.iter().map(|segment| &segment.header))?;
 
-    let (mut mapped_regions, bias) = map_segments(&layouts, elf.is_dynamic())?;
+    let (mapped_regions, bias) = map_segments(&layouts, elf.is_dynamic())?;
 
     copy_segment_data(
         segments.iter().map(|segment| segment.data),
         &layouts,
-        &mut mapped_regions,
+        &mapped_regions,
+        bias,
     )?;
 
-    protect_segments(&layouts, &mapped_regions)?;
+    protect_segments(&layouts, &mapped_regions, bias)?;
 
     Ok((mapped_regions, bias))
 }
