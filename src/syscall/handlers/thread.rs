@@ -1,0 +1,194 @@
+use std::{sync::mpsc, thread};
+
+use nix::libc;
+
+use crate::syscall::{SyscallResult, errno, guest::copy, handler, linux};
+
+// Save the host ABI's callee-saved registers on its own stack.
+std::arch::global_asm!(
+    ".global enter_thread",
+    ".global resume",
+    "enter_thread:",
+    "push rbp",
+    "push rbx",
+    "push r12",
+    "push r13",
+    "push r14",
+    "push r15",
+    "mov gs:[8], rsp",
+    "mov rsp, rdx",
+    "wrfsbase rcx",
+    "call rsi",
+    "mov rax, gs:[0]",
+    "wrfsbase rax",
+    "mov rsp, gs:[8]",
+    "xor eax, eax",
+    "resume:",
+    "pop r15",
+    "pop r14",
+    "pop r13",
+    "pop r12",
+    "pop rbx",
+    "pop rbp",
+    "ret",
+);
+
+unsafe extern "C" {
+    fn enter_thread(arg: u64, entry: u64, stack: u64, tls: u64) -> u64;
+    pub fn resume();
+}
+
+pub fn thr_new(args: [u64; 6]) -> SyscallResult {
+    let size = args[1] as i32;
+    if !(64..=104).contains(&size) {
+        return Err(errno::EINVAL);
+    }
+
+    let mut bytes = [0; 104];
+    copy(args[0], &mut bytes[..size as usize], false)?;
+    let field = |offset| u64::from_ne_bytes(bytes[offset..offset + 8].try_into().unwrap());
+    let (entry, arg, base, length, tls) = (field(0), field(8), field(16), field(24), field(32));
+    let (child, parent) = (field(48), field(56));
+
+    if field(64) as u32 & !2 != 0 || field(72) != 0 {
+        return Err(errno::EOPNOTSUPP);
+    }
+
+    let stack = base.checked_add(length).ok_or(errno::EINVAL)? & !15;
+    if entry == 0 || stack < base.saturating_add(8) || tls >= 1 << 47 {
+        return Err(errno::EINVAL);
+    }
+
+    copy(stack - 8, &mut [0; 8], true)?;
+
+    let (ready, status) = mpsc::sync_channel(1);
+
+    thread::Builder::new()
+        .spawn(move || {
+            let mut state = handler::ThreadState::new();
+            unsafe { state.install() }
+
+            let setup = || -> SyscallResult {
+                let mut signals = nix::sys::signal::SigSet::empty();
+                signals.add(nix::sys::signal::Signal::SIGSYS);
+                signals
+                    .thread_unblock()
+                    .map_err(|e| errno::translate(e as i32))?;
+
+                let tid = unsafe { linux::syscall(libc::SYS_gettid, [0; 6]) }?;
+                for pointer in [child, parent] {
+                    if pointer != 0 {
+                        copy(pointer, &mut tid.rax.to_ne_bytes(), true)?;
+                    }
+                }
+
+                handler::enable_dispatch().map_err(|e| errno::translate(e.raw_os_error()))?;
+                Ok(tid)
+            };
+
+            let result = setup().map(|_| ());
+            if ready.send(result).is_err() || result.is_err() {
+                return;
+            }
+
+            drop(ready);
+
+            handler::block_dispatch();
+            unsafe {
+                let address = enter_thread(arg, entry, stack, tls);
+                if rustix::thread::disable_syscall_user_dispatch().is_err() {
+                    libc::_exit(1);
+                }
+
+                exit(address);
+            }
+        })
+        .map_err(|e| errno::translate(e.raw_os_error().unwrap_or(libc::EAGAIN)))?;
+
+    status.recv().map_err(|_| errno::EIO)??;
+    errno::from_linux(0)
+}
+
+pub fn exit(address: u64) {
+    if address != 0 && copy(address, &mut 1u64.to_ne_bytes(), true).is_ok() {
+        let _ = umtx_op([address, 3, i32::MAX as u64, 0, 0, 0]);
+    }
+}
+
+pub fn umtx_op(args: [u64; 6]) -> SyscallResult {
+    let [address, op, value, size, timeout, ..] = args;
+    let private = if matches!(op, 15 | 16) {
+        libc::FUTEX_PRIVATE_FLAG
+    } else {
+        0
+    };
+    let mut command = match op {
+        2 | 11 | 15 => libc::FUTEX_WAIT,
+        3 | 16 => libc::FUTEX_WAKE,
+        _ => return Err(errno::EOPNOTSUPP),
+    };
+
+    if address == 0 {
+        return Err(errno::translate(libc::EFAULT));
+    }
+
+    if op == 2 {
+        let mut word = [0; 8];
+        copy(address, &mut word, false)?;
+        if u64::from_ne_bytes(word) != value {
+            return errno::from_linux(0);
+        }
+    }
+
+    let mut time = [0; 24];
+    let mut deadline = 0;
+    if command == libc::FUTEX_WAIT && timeout != 0 {
+        let length = match size {
+            0 | 16 => 16,
+            24.. => 24,
+            _ => return Err(errno::EINVAL),
+        };
+
+        copy(timeout, &mut time[..length], false)?;
+        deadline = time.as_ptr() as u64;
+        if length == 24 {
+            let flags = u32::from_ne_bytes(time[16..20].try_into().unwrap());
+            let clock = u32::from_ne_bytes(time[20..].try_into().unwrap());
+            if flags > 1 || !matches!(clock, 0 | 4) {
+                return Err(errno::EINVAL);
+            }
+
+            if flags == 1 {
+                command = libc::FUTEX_WAIT_BITSET;
+                if clock == 0 {
+                    command |= libc::FUTEX_CLOCK_REALTIME;
+                }
+            }
+        }
+    }
+
+    let count = if value as i32 <= 0 && command == libc::FUTEX_WAKE {
+        i32::MAX as u64
+    } else {
+        value as u32 as u64
+    };
+
+    let result = unsafe {
+        linux::syscall(
+            libc::SYS_futex,
+            [
+                address,
+                (command | private) as u64,
+                count,
+                deadline,
+                0,
+                u32::MAX as u64,
+            ],
+        )
+    };
+
+    match result {
+        Ok(_) | Err(35) => errno::from_linux(0),
+        other => other,
+    }
+}

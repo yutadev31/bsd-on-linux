@@ -7,7 +7,6 @@ use std::{
 
 use anyhow::{Context, anyhow, ensure};
 use nix::unistd::{SysconfVar, sysconf};
-use rustix::thread::SysCallUserDispatchFastSwitch;
 
 use crate::{
     elf::Elf,
@@ -17,7 +16,7 @@ use crate::{
         memory::{MappedRegion, copy_segment_data, map_segments, protect_segments},
         stack::{STACK_SIZE, Stack, build_initial_stack},
     },
-    syscall::handler::{SELECTOR, init_syscall_dispatch},
+    syscall::handler::{block_dispatch, init_syscall_dispatch},
 };
 
 mod elf;
@@ -114,10 +113,7 @@ fn run(path: &Path, args: &[&[u8]], mut envs: Vec<&[u8]>, defaults: bool) -> any
 
     init_syscall_dispatch()?;
 
-    SELECTOR.store(
-        SysCallUserDispatchFastSwitch::Block as u8,
-        Ordering::Relaxed,
-    );
+    block_dispatch();
 
     unsafe {
         enter_elf(entry as usize, stack_pointer);

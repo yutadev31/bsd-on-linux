@@ -13,15 +13,51 @@ use rustix::thread::{SysCallUserDispatchFastSwitch, enable_syscall_user_dispatch
 
 use crate::syscall::{Syscall, dispatch::dispatch};
 
-#[unsafe(no_mangle)]
-static HOST_FS: AtomicUsize = AtomicUsize::new(0);
+#[repr(C)]
+pub(super) struct ThreadState {
+    host_fs: usize,
+    host_stack: AtomicUsize,
+    selector: AtomicU8,
+}
+
+impl ThreadState {
+    pub(super) fn new() -> Self {
+        let host_fs;
+        unsafe { std::arch::asm!("rdfsbase {}", out(reg) host_fs) }
+
+        Self {
+            host_fs,
+            host_stack: AtomicUsize::new(0),
+            selector: AtomicU8::new(0),
+        }
+    }
+
+    pub(super) unsafe fn install(&mut self) {
+        unsafe { std::arch::asm!("wrgsbase {}", in(reg) self) }
+    }
+}
+
+fn state() -> &'static ThreadState {
+    let ptr: *const ThreadState;
+    unsafe {
+        std::arch::asm!("rdgsbase {}", out(reg) ptr);
+        &*ptr
+    }
+}
+
+pub fn block_dispatch() {
+    state().selector.store(
+        SysCallUserDispatchFastSwitch::Block as u8,
+        Ordering::Relaxed,
+    );
+}
 
 // FreeBSD libc can change FS directly. Restore host TLS before entering Rust.
 std::arch::global_asm!(
 "trampoline:",
 "push rbx",
 "rdfsbase rbx",
-"mov rax, [rip + HOST_FS]",
+"mov rax, gs:[0]",
 "wrfsbase rax",
 "call {handler}",
 "wrfsbase rbx",
@@ -34,8 +70,6 @@ unsafe extern "C" {
     fn trampoline(a: i32, b: *mut siginfo_t, c: *mut c_void);
 }
 
-pub static SELECTOR: AtomicU8 = AtomicU8::new(0);
-
 pub(super) static RESTORER: AtomicUsize = AtomicUsize::new(0);
 static REGION_START: AtomicUsize = AtomicUsize::new(0);
 static REGION_SIZE: AtomicUsize = AtomicUsize::new(0);
@@ -43,7 +77,7 @@ static REGION_SIZE: AtomicUsize = AtomicUsize::new(0);
 const REGISTERS: [i32; 6] = [REG_RDI, REG_RSI, REG_RDX, REG_R10, REG_R8, REG_R9];
 
 extern "C" fn handler(_signal: c_int, info: *mut siginfo_t, context: *mut c_void) {
-    SELECTOR.store(
+    state().selector.store(
         SysCallUserDispatchFastSwitch::Allow as u8,
         Ordering::Relaxed,
     );
@@ -58,6 +92,24 @@ extern "C" fn handler(_signal: c_int, info: *mut siginfo_t, context: *mut c_void
     }
 
     let syscall = Syscall { number, args };
+
+    if number == super::numbers::SYS_THR_EXIT {
+        let stack = state().host_stack.load(Ordering::Relaxed);
+        if stack == 0 {
+            super::handlers::thread::exit(args[0]);
+            unsafe {
+                let _ = super::linux::syscall(libc::SYS_exit, [0; 6]);
+            }
+            unreachable!()
+        }
+
+        // Return through sigreturn before resuming the host thread.
+        let regs = &mut uc.uc_mcontext.gregs;
+        regs[libc::REG_RIP as usize] = super::handlers::thread::resume as *const () as i64;
+        regs[libc::REG_RSP as usize] = stack as i64;
+        regs[REG_RAX as usize] = args[0] as i64;
+        return;
+    }
 
     let result = dispatch(syscall, &mut uc.uc_sigmask);
 
@@ -78,10 +130,7 @@ extern "C" fn handler(_signal: c_int, info: *mut siginfo_t, context: *mut c_void
         }
     }
 
-    SELECTOR.store(
-        SysCallUserDispatchFastSwitch::Block as u8,
-        Ordering::Relaxed,
-    );
+    block_dispatch();
 }
 
 pub fn init_syscall_dispatch() -> anyhow::Result<()> {
@@ -89,11 +138,7 @@ pub fn init_syscall_dispatch() -> anyhow::Result<()> {
         return Err(anyhow::anyhow!("FSGSBASE is required for guest TLS"));
     }
 
-    let fs: usize;
-    unsafe {
-        std::arch::asm!("rdfsbase {}",out(reg) fs);
-    }
-    HOST_FS.store(fs, Ordering::Relaxed);
+    unsafe { Box::leak(Box::new(ThreadState::new())).install() }
 
     let sa = SigAction::new(
         SigHandler::SigAction(unsafe {
@@ -135,7 +180,7 @@ pub fn enable_dispatch() -> rustix::io::Result<()> {
     let start = REGION_START.load(Ordering::Relaxed);
     let allowed_region = unsafe { std::slice::from_raw_parts(start as *const u8, size) };
 
-    unsafe { enable_syscall_user_dispatch(&allowed_region, &SELECTOR) }
+    unsafe { enable_syscall_user_dispatch(&allowed_region, &state().selector) }
 }
 
 fn get_signal_restorer() -> anyhow::Result<usize> {
