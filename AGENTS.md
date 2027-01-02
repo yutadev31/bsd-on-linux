@@ -1,5 +1,10 @@
 # Repository Guidelines
 
+## Assembly Tests
+
+- In `tests/programs`, place an indented `# syscall(argument, ...)` comment immediately before each system call's argument setup. Use descriptive names for variables and show literal values directly, as in `# fsync(source_fd)` and `# fsync(-1)`.
+- For `expect_error`, append the symbolic errno as an inline comment, as in `expect_error 95, 9 # EBADF`.
+
 ## Git Workflow
 
 - Use English branch names with appropriate prefixes (`feat/`, `fix/`, `refactor/`, `docs/`, etc.).

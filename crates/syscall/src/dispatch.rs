@@ -118,6 +118,8 @@ pub fn dispatch(syscall: Syscall, context: &mut nix::libc::ucontext_t) -> Dispat
         SYS_PWRITE => handlers::fs::io::pwrite(syscall.args),
         SYS_MMAP => handlers::memory::mmap(syscall.args),
         SYS_LSEEK => handlers::fs::io::lseek(syscall.args),
+        SYS_FSYNC => handlers::fs::io::fsync(syscall.args),
+        SYS_FDATASYNC => handlers::fs::io::fdatasync(syscall.args),
         SYS_FTRUNCATE => handlers::fs::io::ftruncate(syscall.args),
         SYS_LINKAT => handlers::fs::path::linkat(syscall.args),
         SYS_OPENAT => handlers::fs::fd::openat(syscall.args),

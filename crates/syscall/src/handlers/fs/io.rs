@@ -34,6 +34,14 @@ pub fn lseek(mut args: [u64; 6]) -> SyscallResult {
     unsafe { linux::syscall(libc::SYS_lseek, args) }
 }
 
+pub fn fsync(args: [u64; 6]) -> SyscallResult {
+    unsafe { linux::syscall(libc::SYS_fsync, args) }
+}
+
+pub fn fdatasync(args: [u64; 6]) -> SyscallResult {
+    unsafe { linux::syscall(libc::SYS_fdatasync, args) }
+}
+
 pub fn ftruncate(args: [u64; 6]) -> SyscallResult {
     unsafe { linux::syscall(libc::SYS_ftruncate, args) }
 }
