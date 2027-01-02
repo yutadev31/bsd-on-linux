@@ -19,19 +19,21 @@ peer: .zero 16
 
 .include "check.inc"
 
-    # Bind an IPv4 loopback socket to an ephemeral port.
+    # socket(AF_INET, kind, 0)
     mov $2, %edi
     mov $kind, %esi
     xor %edx, %edx
     call_sys 97
     mov %eax, %r12d
 
+    # bind(server, &address, 16)
     mov %r12d, %edi
     lea address(%rip), %rsi
     mov $16, %edx
     call_sys 104
     expect 0
 
+    # getsockname(server, &address, &length)
     mov %r12d, %edi
     lea address(%rip), %rsi
     lea length(%rip), %rdx
@@ -39,6 +41,7 @@ peer: .zero 16
     expect 0
     check_address address
 
+    # socket(AF_INET, kind, 0)
     mov $2, %edi
     mov $kind, %esi
     xor %edx, %edx

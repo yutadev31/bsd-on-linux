@@ -7,6 +7,7 @@ buffer: .zero 3
 
 .include "inet.inc"
 
+    # sendto(client, payload, 3, 0, &address, 16)
     mov %r13d, %edi
     lea payload(%rip), %rsi
     mov $3, %edx
@@ -16,6 +17,7 @@ buffer: .zero 3
     call_sys 133
     expect 3
 
+    # recvfrom(server, buffer, 3, MSG_DONTWAIT, &peer, &length)
     mov %r12d, %edi
     lea buffer(%rip), %rsi
     mov $3, %edx
@@ -26,6 +28,7 @@ buffer: .zero 3
     expect 3
     check_address peer
 
+    # getsockname(client, &address, &length)
     mov %r13d, %edi
     lea address(%rip), %rsi
     lea length(%rip), %rdx
@@ -41,6 +44,8 @@ buffer: .zero 3
     repe cmpsb
     jne fail
 
+    # close(client)
     close_fd %r13d
+    # close(server)
     close_fd %r12d
     jmp success

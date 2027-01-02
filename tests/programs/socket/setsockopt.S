@@ -7,13 +7,14 @@ value: .zero 4
 
 .include "check.inc"
 
+    # socket(AF_INET, SOCK_STREAM, 0)
     mov $2, %edi
     mov $1, %esi
     xor %edx, %edx
     call_sys 97
     mov %eax, %r12d
 
-    # Set and read back SOL_SOCKET / SO_KEEPALIVE.
+    # setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, &enabled, 4)
     mov %r12d, %edi
     mov $0xffff, %esi
     mov $8, %edx
@@ -22,6 +23,7 @@ value: .zero 4
     call_sys 105
     expect 0
 
+    # getsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, &value, &length)
     mov %r12d, %edi
     mov $0xffff, %esi
     mov $8, %edx
@@ -34,5 +36,6 @@ value: .zero 4
     cmpl $8, value(%rip)
     jne fail
 
+    # close(fd)
     close_fd %r12d
     jmp success
