@@ -272,7 +272,15 @@ pub fn unlinkat(mut args: [u64; 6]) -> SyscallResult {
     unsafe { linux::syscall(libc::SYS_unlinkat, args) }
 }
 
+pub fn pathconf(args: [u64; 6]) -> SyscallResult {
+    acl_pathconf(args, libc::SYS_stat)
+}
+
 pub fn lpathconf(args: [u64; 6]) -> SyscallResult {
+    acl_pathconf(args, libc::SYS_lstat)
+}
+
+fn acl_pathconf(args: [u64; 6], stat_syscall: i64) -> SyscallResult {
     const PC_ACL_NFS4: i32 = 64;
 
     if args[1] as i32 != PC_ACL_NFS4 {
@@ -282,7 +290,7 @@ pub fn lpathconf(args: [u64; 6]) -> SyscallResult {
     let mut stat = std::mem::MaybeUninit::<libc::stat>::uninit();
     unsafe {
         linux::syscall(
-            libc::SYS_lstat,
+            stat_syscall,
             [args[0], stat.as_mut_ptr() as u64, 0, 0, 0, 0],
         )?;
     }
@@ -318,6 +326,56 @@ pub fn copy_file_range(args: [u64; 6]) -> SyscallResult {
 pub fn fstat(args: [u64; 6]) -> SyscallResult {
     let [fd, address, ..] = args;
     statx(fd, c"".as_ptr() as u64, libc::AT_EMPTY_PATH as u64, address)
+}
+
+pub fn chmod(args: [u64; 6]) -> SyscallResult {
+    unsafe { linux::syscall(libc::SYS_chmod, args) }
+}
+
+pub fn chown(args: [u64; 6]) -> SyscallResult {
+    unsafe { linux::syscall(libc::SYS_chown, args) }
+}
+
+pub fn fchmod(args: [u64; 6]) -> SyscallResult {
+    unsafe { linux::syscall(libc::SYS_fchmod, args) }
+}
+
+pub fn fchown(args: [u64; 6]) -> SyscallResult {
+    unsafe { linux::syscall(libc::SYS_fchown, args) }
+}
+
+pub fn lchown(args: [u64; 6]) -> SyscallResult {
+    unsafe { linux::syscall(libc::SYS_lchown, args) }
+}
+
+pub fn lchmod([path, mode, ..]: [u64; 6]) -> SyscallResult {
+    unsafe {
+        linux::syscall(
+            libc::SYS_fchmodat2,
+            [
+                libc::AT_FDCWD as u64,
+                path,
+                mode,
+                libc::AT_SYMLINK_NOFOLLOW as u64,
+                0,
+                0,
+            ],
+        )
+    }
+}
+
+pub fn fchmodat(mut args: [u64; 6]) -> SyscallResult {
+    args[0] = flags::fstatat::dirfd_to_linux(args[0] as i32) as u64;
+    args[3] = flags::fstatat::to_linux(args[3] as u32)? as u64;
+
+    unsafe { linux::syscall(libc::SYS_fchmodat2, args) }
+}
+
+pub fn fchownat(mut args: [u64; 6]) -> SyscallResult {
+    args[0] = flags::fstatat::dirfd_to_linux(args[0] as i32) as u64;
+    args[4] = flags::fstatat::to_linux(args[4] as u32)? as u64;
+
+    unsafe { linux::syscall(libc::SYS_fchownat, args) }
 }
 
 pub fn fstatat(args: [u64; 6]) -> SyscallResult {
