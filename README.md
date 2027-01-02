@@ -43,10 +43,6 @@ It works by:
 
 This approach allows native execution of FreeBSD machine code while providing a user-space compatibility layer for operating system interactions.
 
-## Differential testing
-
-See the [differential testing guide](docs/differential-testing.md).
-
 ## License
 
 BSD on Linux is licensed under the [MIT License](LICENSE.txt).
