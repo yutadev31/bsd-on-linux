@@ -1,3 +1,5 @@
+use std::mem;
+
 use nix::{
     libc,
     libc::{SYS_close, SYS_open},
@@ -27,7 +29,7 @@ fn translate_open_error(result: SyscallResult, dirfd: u64, path: u64, flags: u64
     }
 
     // Linux also returns ELOOP for cycles in intermediate path components.
-    let mut stat = std::mem::MaybeUninit::<libc::stat>::uninit();
+    let mut stat = mem::MaybeUninit::<libc::stat>::uninit();
     let lookup = [
         dirfd,
         path,
@@ -116,7 +118,7 @@ fn record_lock(mut args: [u64; 6], command: i32) -> SyscallResult {
     copy(address, bytes, false)?;
 
     // FreeBSD amd64 puts the offsets before the lock type and whence.
-    let mut lock: libc::flock = unsafe { std::mem::zeroed() };
+    let mut lock: libc::flock = unsafe { mem::zeroed() };
     lock.l_start = i64::from_ne_bytes(bytes[..8].try_into().unwrap());
     lock.l_len = i64::from_ne_bytes(bytes[8..16].try_into().unwrap());
     lock.l_type = match i16::from_ne_bytes([bytes[20], bytes[21]]) {

@@ -1,4 +1,5 @@
 use std::{
+    arch,
     sync::{
         atomic::{AtomicUsize, Ordering},
         mpsc,
@@ -17,7 +18,7 @@ pub fn reset_after_fork() {
 }
 
 // Save the host ABI's callee-saved registers on its own stack.
-std::arch::global_asm!(
+arch::global_asm!(
     ".global enter_thread",
     ".global resume",
     "enter_thread:",

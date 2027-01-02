@@ -1,3 +1,5 @@
+use std::mem;
+
 use nix::libc;
 
 use crate::{SyscallResult, errno, guest::copy, linux};
@@ -88,7 +90,7 @@ fn speed(rate: u32) -> u32 {
 }
 
 fn get_termios(fd: u64, address: u64) -> SyscallResult {
-    let mut settings = std::mem::MaybeUninit::<libc::termios>::uninit();
+    let mut settings = mem::MaybeUninit::<libc::termios>::uninit();
 
     if unsafe { libc::tcgetattr(fd as i32, settings.as_mut_ptr()) } == -1 {
         return Err(errno::translate(nix::errno::Errno::last_raw()));
@@ -151,7 +153,7 @@ fn set_termios(fd: u64, address: u64, action: i32) -> SyscallResult {
         u32::from_ne_bytes(bytes)
     };
 
-    let mut settings = std::mem::MaybeUninit::<libc::termios>::uninit();
+    let mut settings = mem::MaybeUninit::<libc::termios>::uninit();
     if unsafe { libc::tcgetattr(fd as i32, settings.as_mut_ptr()) } == -1 {
         return Err(errno::translate(nix::errno::Errno::last_raw()));
     }

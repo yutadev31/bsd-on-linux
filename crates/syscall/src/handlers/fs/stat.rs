@@ -1,3 +1,5 @@
+use std::mem;
+
 use nix::libc;
 
 use super::write_bytes;
@@ -68,7 +70,7 @@ pub fn fstatat(args: [u64; 6]) -> SyscallResult {
 
 fn statx(fd: u64, path: u64, options: u64, address: u64) -> SyscallResult {
     let mask = libc::STATX_BASIC_STATS | libc::STATX_BTIME;
-    let mut host = std::mem::MaybeUninit::<libc::statx>::uninit();
+    let mut host = mem::MaybeUninit::<libc::statx>::uninit();
 
     let host = unsafe {
         linux::syscall(
@@ -121,7 +123,7 @@ fn copy_stat(address: u64, host: libc::statx) -> SyscallResult {
         ($field:ident, $data:expr) => {
             write_bytes(
                 &mut value,
-                std::mem::offset_of!(FreeBsdStat, $field),
+                mem::offset_of!(FreeBsdStat, $field),
                 &$data.to_ne_bytes(),
             )
         };
@@ -142,15 +144,12 @@ fn copy_stat(address: u64, host: libc::statx) -> SyscallResult {
     write_field!(blksize, host.stx_blksize);
 
     for (offset, time) in [
-        (std::mem::offset_of!(FreeBsdStat, atime), host.stx_atime),
-        (std::mem::offset_of!(FreeBsdStat, mtime), host.stx_mtime),
-        (std::mem::offset_of!(FreeBsdStat, ctime), host.stx_ctime),
-        (
-            std::mem::offset_of!(FreeBsdStat, st_birthtim),
-            host.stx_btime,
-        ),
+        (mem::offset_of!(FreeBsdStat, atime), host.stx_atime),
+        (mem::offset_of!(FreeBsdStat, mtime), host.stx_mtime),
+        (mem::offset_of!(FreeBsdStat, ctime), host.stx_ctime),
+        (mem::offset_of!(FreeBsdStat, st_birthtim), host.stx_btime),
     ] {
-        if offset == std::mem::offset_of!(FreeBsdStat, st_birthtim)
+        if offset == mem::offset_of!(FreeBsdStat, st_birthtim)
             && host.stx_mask & libc::STATX_BTIME == 0
         {
             continue;
@@ -159,7 +158,7 @@ fn copy_stat(address: u64, host: libc::statx) -> SyscallResult {
         write_bytes(&mut value, offset, &time.tv_sec.to_ne_bytes());
         write_bytes(
             &mut value,
-            offset + std::mem::offset_of!(libc::timespec, tv_nsec),
+            offset + mem::offset_of!(libc::timespec, tv_nsec),
             &i64::from(time.tv_nsec).to_ne_bytes(),
         );
     }
