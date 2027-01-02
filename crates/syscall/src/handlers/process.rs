@@ -114,7 +114,7 @@ pub fn getrlimit(args: [u64; 6]) -> SyscallResult {
     copy(args[1], &mut limits, true)
 }
 
-pub fn sysctl(args: [u64; 6]) -> SyscallResult {
+pub fn __sysctl(args: [u64; 6]) -> SyscallResult {
     if args[1] != 2 || args[4] != 0 {
         return Err(errno::ENOSYS);
     }

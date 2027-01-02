@@ -42,7 +42,7 @@ fn error() -> i32 {
     errno::translate(nix::errno::Errno::last_raw())
 }
 
-pub fn create() -> SyscallResult {
+pub fn kqueue() -> SyscallResult {
     let fd = unsafe { libc::eventfd(0, libc::EFD_NONBLOCK | libc::EFD_CLOEXEC) };
     if fd < 0 {
         return Err(error());
@@ -174,7 +174,7 @@ fn output(address: u64, size: usize, mut bytes: [u8; 64], flags: u16, data: i64)
     copy(address, &mut bytes[..size], true)
 }
 
-pub fn wait(args: [u64; 6], saved: &libc::sigset_t, size: usize) -> SyscallResult {
+pub fn kevent(args: [u64; 6], saved: &libc::sigset_t, size: usize) -> SyscallResult {
     let [descriptor, changes, count, events, capacity, timeout] = args;
     let fd = descriptor as i32;
     let state = QUEUES

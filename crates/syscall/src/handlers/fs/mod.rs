@@ -5,7 +5,7 @@ mod ioctl;
 mod path;
 mod stat;
 
-pub use dir::{chdir, fchdir, getcwd, getdirentries};
+pub use dir::{__getcwd, chdir, fchdir, getdirentries};
 pub use fd::{close, dup, dup2, fcntl, open, openat, pipe2};
 pub use io::{copy_file_range, ftruncate, lseek, pread, pwrite, read, write, writev};
 pub use ioctl::ioctl;

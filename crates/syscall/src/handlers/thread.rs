@@ -131,9 +131,9 @@ pub fn thr_new(args: [u64; 6]) -> SyscallResult {
     errno::from_linux(0)
 }
 
-pub fn exit(address: u64) -> DispatchOutcome {
+pub fn thr_exit(address: u64) -> DispatchOutcome {
     if address != 0 && copy(address, &mut 1u64.to_ne_bytes(), true).is_ok() {
-        let _ = umtx_op([address, 3, i32::MAX as u64, 0, 0, 0]);
+        let _ = _umtx_op([address, 3, i32::MAX as u64, 0, 0, 0]);
     }
 
     // Exactly one caller must return to guest code when all threads exit.
@@ -160,7 +160,7 @@ pub fn exit(address: u64) -> DispatchOutcome {
     }
 }
 
-pub fn umtx_op(args: [u64; 6]) -> SyscallResult {
+pub fn _umtx_op(args: [u64; 6]) -> SyscallResult {
     let [address, op, value, size, timeout, ..] = args;
     let private = if matches!(op, 15 | 16) {
         libc::FUTEX_PRIVATE_FLAG
