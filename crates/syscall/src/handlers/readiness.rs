@@ -3,7 +3,7 @@ use nix::libc;
 use super::signal;
 use crate::{SyscallResult, errno, guest::copy, linux};
 
-fn wait_mask(address: u64, saved: &libc::sigset_t) -> Result<u64, i32> {
+pub(super) fn wait_mask(address: u64, saved: &libc::sigset_t) -> Result<u64, i32> {
     // The SIGSYS handler runs with a different mask from the interrupted guest.
     if address == 0 {
         return Ok(unsafe { *std::ptr::from_ref(saved).cast::<u64>() });

@@ -48,6 +48,7 @@ fn translate_open_error(result: SyscallResult, dirfd: u64, path: u64, flags: u64
 }
 
 pub fn close(args: [u64; 6]) -> SyscallResult {
+    super::super::kqueue::close(args[0] as i32)?;
     unsafe { linux::syscall(SYS_close, args) }
 }
 
