@@ -44,7 +44,7 @@ pub fn kill(mut args: [u64; 6]) -> SyscallResult {
     unsafe { linux::syscall(libc::SYS_kill, args) }
 }
 
-fn host_mask(bytes: &[u8]) -> u64 {
+pub(super) fn host_mask(bytes: &[u8]) -> u64 {
     let guest = u128::from_ne_bytes(bytes.try_into().unwrap());
     let mut mask = 0;
 
