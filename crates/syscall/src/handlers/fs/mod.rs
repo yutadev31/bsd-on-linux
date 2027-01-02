@@ -7,7 +7,9 @@ mod stat;
 
 pub use dir::{chdir, fchdir, getcwd, getdirentries};
 pub use fd::{close, dup, dup2, fcntl, open, openat, pipe2};
-pub use io::{copy_file_range, ftruncate, lseek, pread, pwrite, read, write, writev};
+pub use io::{
+    copy_file_range, ftruncate, lseek, pread, preadv, pwrite, pwritev, read, readv, write, writev,
+};
 pub use ioctl::ioctl;
 pub use path::{
     access, link, linkat, lpathconf, mkdir, pathconf, readlink, rename, renameat, rmdir, symlink,
