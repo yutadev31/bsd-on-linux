@@ -1,5 +1,5 @@
 use crate::{SyscallResult, errno, flags::socket as flags, guest::copy, linux};
-use nix::libc as l;
+use nix::libc;
 
 type Args = [u64; 6];
 type Address = [u8; 255];
@@ -11,16 +11,16 @@ fn create(number: i64, mut a: Args) -> SyscallResult {
 }
 
 pub fn socket(a: Args) -> SyscallResult {
-    create(l::SYS_socket, a)
+    create(libc::SYS_socket, a)
 }
 pub fn socketpair(a: Args) -> SyscallResult {
-    create(l::SYS_socketpair, a)
+    create(libc::SYS_socketpair, a)
 }
 pub fn listen(a: Args) -> SyscallResult {
-    unsafe { linux::syscall(l::SYS_listen, a) }
+    unsafe { linux::syscall(libc::SYS_listen, a) }
 }
 pub fn shutdown(a: Args) -> SyscallResult {
-    unsafe { linux::syscall(l::SYS_shutdown, a) }
+    unsafe { linux::syscall(libc::SYS_shutdown, a) }
 }
 
 fn input(buf: &mut Address, ptr: u64, len: u32) -> Result<u64, i32> {
@@ -58,19 +58,19 @@ fn send(number: i64, mut a: Args, index: usize) -> SyscallResult {
 }
 
 pub fn bind(a: Args) -> SyscallResult {
-    send(l::SYS_bind, a, 1)
+    send(libc::SYS_bind, a, 1)
 }
 pub fn connect(a: Args) -> SyscallResult {
-    send(l::SYS_connect, a, 1)
+    send(libc::SYS_connect, a, 1)
 }
 pub fn sendto(mut a: Args) -> SyscallResult {
     a[3] = flags::message_to_linux(a[3] as u32)?;
-    send(l::SYS_sendto, a, 4)
+    send(libc::SYS_sendto, a, 4)
 }
 
 fn receive(number: i64, mut a: Args, index: usize) -> SyscallResult {
     let (ptr, length) = (a[index], a[index + 1]);
-    if ptr == 0 && matches!(number, l::SYS_accept | l::SYS_recvfrom) {
+    if ptr == 0 && matches!(number, libc::SYS_accept | libc::SYS_recvfrom) {
         a[index + 1] = 0;
         return unsafe { linux::syscall(number, a) };
     }
@@ -86,9 +86,9 @@ fn receive(number: i64, mut a: Args, index: usize) -> SyscallResult {
         let count = output(&mut buf, ptr, u32::from_ne_bytes(capacity), len)?;
         copy(length, &mut count.to_ne_bytes(), true)
     })();
-    if write.is_err() && number == l::SYS_accept {
+    if write.is_err() && number == libc::SYS_accept {
         unsafe {
-            l::close(result.rax as i32);
+            libc::close(result.rax as i32);
         }
     }
     write?;
@@ -96,28 +96,28 @@ fn receive(number: i64, mut a: Args, index: usize) -> SyscallResult {
 }
 
 pub fn accept(a: Args) -> SyscallResult {
-    receive(l::SYS_accept, a, 1)
+    receive(libc::SYS_accept, a, 1)
 }
 pub fn getsockname(a: Args) -> SyscallResult {
-    receive(l::SYS_getsockname, a, 1)
+    receive(libc::SYS_getsockname, a, 1)
 }
 pub fn getpeername(a: Args) -> SyscallResult {
-    receive(l::SYS_getpeername, a, 1)
+    receive(libc::SYS_getpeername, a, 1)
 }
 pub fn recvfrom(mut a: Args) -> SyscallResult {
     a[3] = flags::message_to_linux(a[3] as u32)?;
-    receive(l::SYS_recvfrom, a, 4)
+    receive(libc::SYS_recvfrom, a, 4)
 }
 
 pub fn setsockopt(mut a: Args) -> SyscallResult {
     (a[1], a[2]) = flags::option_to_linux(a[1] as i32, a[2] as i32)?;
-    unsafe { linux::syscall(l::SYS_setsockopt, a) }
+    unsafe { linux::syscall(libc::SYS_setsockopt, a) }
 }
 
 pub fn getsockopt(mut a: Args) -> SyscallResult {
     (a[1], a[2]) = flags::option_to_linux(a[1] as i32, a[2] as i32)?;
-    let result = unsafe { linux::syscall(l::SYS_getsockopt, a) }?;
-    if a[1] == 1 && a[2] == l::SO_ERROR as u64 {
+    let result = unsafe { linux::syscall(libc::SYS_getsockopt, a) }?;
+    if a[1] == 1 && a[2] == libc::SO_ERROR as u64 {
         let mut bytes = [0; 4];
         copy(a[4], &mut bytes, false)?;
         if u32::from_ne_bytes(bytes) == 4 {
@@ -157,7 +157,7 @@ fn message(a: Args, receive: bool) -> SyscallResult {
     let name = word(0);
     let capacity = word(8) as u32;
     let mut address = [0; 255];
-    let mut msg: l::msghdr = unsafe { std::mem::zeroed() };
+    let mut msg: libc::msghdr = unsafe { std::mem::zeroed() };
     if name != 0 {
         msg.msg_name = if receive {
             address.as_mut_ptr().cast()
@@ -183,9 +183,9 @@ fn message(a: Args, receive: bool) -> SyscallResult {
         msg.msg_controllen = length;
     }
     let number = if receive {
-        l::SYS_recvmsg
+        libc::SYS_recvmsg
     } else {
-        l::SYS_sendmsg
+        libc::SYS_sendmsg
     };
     let result = unsafe {
         linux::syscall(
@@ -238,7 +238,7 @@ fn message(a: Args, receive: bool) -> SyscallResult {
     if write.is_err() {
         for fd in descriptors {
             unsafe {
-                l::close(fd);
+                libc::close(fd);
             }
         }
     }
