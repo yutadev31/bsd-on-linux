@@ -2,13 +2,16 @@ use crate::{Syscall, SyscallResult, errno::ENOSYS, handlers, numbers::*};
 
 pub enum DispatchOutcome {
     Return(SyscallResult),
+    RestoreContext,
     ResumeHost {
         entry: unsafe extern "C" fn(),
         stack: usize,
     },
 }
 
-pub fn dispatch(syscall: Syscall, mask: &mut nix::libc::sigset_t) -> DispatchOutcome {
+pub fn dispatch(syscall: Syscall, context: &mut nix::libc::ucontext_t) -> DispatchOutcome {
+    let mask = &mut context.uc_sigmask;
+
     // Keep the match arms in ascending order by FreeBSD syscall number.
     // Implement syscall translation in syscall/handlers/.
     let result = match syscall.number {
@@ -43,11 +46,17 @@ pub fn dispatch(syscall: Syscall, mask: &mut nix::libc::sigset_t) -> DispatchOut
         SYS_GETPEERNAME => handlers::socket::getpeername(syscall.args),
         SYS_GETSOCKNAME => handlers::socket::getsockname(syscall.args),
         SYS_ACCESS => handlers::fs::access(syscall.args),
-        SYS_KILL => handlers::signal::kill(syscall.args),
+        SYS_KILL => {
+            // A self-directed signal can arrive before kill returns.
+            context.uc_mcontext.gregs[nix::libc::REG_RAX as usize] = 0;
+            context.uc_mcontext.gregs[nix::libc::REG_EFL as usize] &= !1;
+            handlers::signal::kill(syscall.args)
+        }
         SYS_GETPPID => handlers::process::getppid(syscall.args),
         SYS_DUP => handlers::fs::dup(syscall.args),
         SYS_SYMLINK => handlers::fs::symlink(syscall.args),
         SYS_GETGID => handlers::process::getgid(syscall.args),
+        SYS_SIGALTSTACK => handlers::signal::sigaltstack(syscall.args, &mut context.uc_stack),
         SYS_IOCTL => handlers::fs::ioctl(syscall.args),
         SYS_EXECVE => handlers::process::execve(syscall.args),
         SYS_MUNMAP => handlers::memory::munmap(syscall.args),
@@ -80,9 +89,24 @@ pub fn dispatch(syscall: Syscall, mask: &mut nix::libc::sigset_t) -> DispatchOut
         SYS_LCHMOD => handlers::fs::lchmod(syscall.args),
         SYS___GETCWD => handlers::fs::getcwd(syscall.args),
         SYS_SIGPROCMASK => handlers::signal::sigprocmask(syscall.args, mask),
+        SYS_SIGSUSPEND => {
+            // The saved context must report EINTR even on explicit sigreturn.
+            context.uc_mcontext.gregs[nix::libc::REG_RAX as usize] = nix::libc::EINTR as i64;
+            context.uc_mcontext.gregs[nix::libc::REG_EFL as usize] |= 1;
+            handlers::signal::sigsuspend(syscall.args)
+        }
+        SYS_SIGPENDING => handlers::signal::sigpending(syscall.args),
+        SYS_SIGTIMEDWAIT => handlers::signal::sigtimedwait(syscall.args),
         SYS_SIGACTION => handlers::signal::sigaction(syscall.args),
         SYS_KQUEUE => handlers::kqueue::kqueue(),
         SYS_FREEBSD11_KEVENT => handlers::kqueue::kevent(syscall.args, mask, 32),
+        SYS_SIGRETURN => {
+            return match handlers::signal::sigreturn(syscall.args[0], context) {
+                Ok(()) => DispatchOutcome::RestoreContext,
+                Err(error) => DispatchOutcome::Return(Err(error)),
+            };
+        }
+        SYS_SIGWAIT => handlers::signal::sigwait(syscall.args),
         SYS_THR_EXIT => return handlers::thread::thr_exit(syscall.args[0]),
         SYS_THR_SELF => handlers::process::thr_self(syscall.args),
         SYS__UMTX_OP => handlers::thread::umtx_op(syscall.args),
