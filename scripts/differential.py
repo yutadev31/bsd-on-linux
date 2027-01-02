@@ -3,11 +3,12 @@
 
 import argparse
 import difflib
+import pty
 import subprocess
 import sys
 import tempfile
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 
 from download_freebsd import IMAGE, download
 from pathlib import Path
@@ -16,7 +17,17 @@ ROOT = Path(__file__).resolve().parents[1]
 PROGRAMS = ROOT / "target/test-programs"
 
 
-def reference(ssh, binary):
+TERMINAL_TESTS = {"ioctl_termios", "ioctl_winsize"}
+
+
+@contextmanager
+def terminal():
+    master, slave = pty.openpty()
+    with open(master, "rb"), open(slave, "rb") as stdin:
+        yield stdin
+
+
+def reference(ssh, binary, needs_terminal):
     # Keep the program's exit status separate from SSH transport failures.
     command = """
 set -eu
@@ -27,12 +38,18 @@ cd "$work"
 cat > program
 chmod +x program
 set +e
-./program ./program </dev/null >out 2>err
-status=$?
+if [ "$terminal" = yes ]; then
+    script -q /dev/null sh -c './program ./program >out 2>err; echo $? >status' </dev/null >/dev/null
+    status=$(cat status)
+else
+    ./program ./program </dev/null >out 2>err
+    status=$?
+fi
 set -e
 printf '%s %s\\n' "$status" "$(wc -c <out)"
 cat out err
 """
+    command = ("terminal=yes\n" if needs_terminal else "terminal=no\n") + command
     result = subprocess.run(
         [*ssh, command], input=binary, stdout=subprocess.PIPE, check=True, timeout=30
     )
@@ -182,8 +199,10 @@ def run_tests(ssh, programs):
     matched = True
     for path in programs:
         binary = path.read_bytes()
-        expected = reference(ssh, binary)
-        with tempfile.TemporaryDirectory() as directory:
+        needs_terminal = path.name in TERMINAL_TESTS
+        expected = reference(ssh, binary, needs_terminal)
+        stdin_context = terminal() if needs_terminal else nullcontext(subprocess.DEVNULL)
+        with tempfile.TemporaryDirectory() as directory, stdin_context as stdin:
             (Path(directory) / "sysroot").symlink_to(ROOT / "sysroot")
             program = Path(directory) / "program"
             program.write_bytes(binary)
@@ -191,7 +210,7 @@ def run_tests(ssh, programs):
             result = subprocess.run(
                 [ROOT / "target/debug/bsdonlinux", "./program", "./program"],
                 cwd=directory,
-                stdin=subprocess.DEVNULL,
+                stdin=stdin,
                 capture_output=True,
                 timeout=30,
             )
