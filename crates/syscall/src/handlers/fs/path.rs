@@ -1,3 +1,5 @@
+use std::mem;
+
 use nix::libc;
 
 use crate::{SyscallResult, errno, flags, linux};
@@ -84,7 +86,7 @@ fn acl_pathconf(args: [u64; 6], stat_syscall: i64) -> SyscallResult {
         return Err(errno::EINVAL);
     }
 
-    let mut stat = std::mem::MaybeUninit::<libc::stat>::uninit();
+    let mut stat = mem::MaybeUninit::<libc::stat>::uninit();
     unsafe {
         linux::syscall(
             stat_syscall,

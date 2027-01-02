@@ -1,12 +1,14 @@
-use crate::{SyscallResult, errno, flags::socket as flags, guest::copy, linux};
+use std::mem;
+
+use crate::{SyscallResult, errno, flags::socket, guest::copy, linux};
 use nix::libc;
 
 type Args = [u64; 6];
 type Address = [u8; 255];
 
 fn create(number: i64, mut args: Args) -> SyscallResult {
-    args[0] = flags::family_to_linux(args[0] as u32)? as u64;
-    args[1] = flags::type_to_linux(args[1] as u32)?;
+    args[0] = socket::family_to_linux(args[0] as u32)? as u64;
+    args[1] = socket::type_to_linux(args[1] as u32)?;
 
     unsafe { linux::syscall(number, args) }
 }
@@ -34,7 +36,7 @@ fn input(buf: &mut Address, ptr: u64, len: u32) -> Result<u64, i32> {
 
     copy(ptr, &mut buf[..len as usize], false)?;
 
-    let domain = flags::family_to_linux(buf[1].into())?;
+    let domain = socket::family_to_linux(buf[1].into())?;
     buf[0] = domain as u8;
     buf[1] = 0;
 
@@ -48,7 +50,7 @@ fn output(buf: &mut Address, ptr: u64, capacity: u32, len: u32) -> Result<u32, i
         len
     };
 
-    buf[1] = flags::family_from_linux(buf[0]);
+    buf[1] = socket::family_from_linux(buf[0]);
     buf[0] = size as u8;
 
     let count = size.min(capacity);
@@ -79,7 +81,7 @@ pub fn connect(args: Args) -> SyscallResult {
 }
 
 pub fn sendto(mut args: Args) -> SyscallResult {
-    args[3] = flags::message_to_linux(args[3] as u32)?;
+    args[3] = socket::message_to_linux(args[3] as u32)?;
 
     send(libc::SYS_sendto, args, 4)
 }
@@ -131,19 +133,19 @@ pub fn getpeername(args: Args) -> SyscallResult {
 }
 
 pub fn recvfrom(mut args: Args) -> SyscallResult {
-    args[3] = flags::message_to_linux(args[3] as u32)?;
+    args[3] = socket::message_to_linux(args[3] as u32)?;
 
     receive(libc::SYS_recvfrom, args, 4)
 }
 
 pub fn setsockopt(mut args: Args) -> SyscallResult {
-    (args[1], args[2]) = flags::option_to_linux(args[1] as i32, args[2] as i32)?;
+    (args[1], args[2]) = socket::option_to_linux(args[1] as i32, args[2] as i32)?;
 
     unsafe { linux::syscall(libc::SYS_setsockopt, args) }
 }
 
 pub fn getsockopt(mut args: Args) -> SyscallResult {
-    (args[1], args[2]) = flags::option_to_linux(args[1] as i32, args[2] as i32)?;
+    (args[1], args[2]) = socket::option_to_linux(args[1] as i32, args[2] as i32)?;
 
     let result = unsafe { linux::syscall(libc::SYS_getsockopt, args) }?;
 
@@ -198,7 +200,7 @@ fn message(args: Args, receive: bool) -> SyscallResult {
     let capacity = word(8) as u32;
 
     let mut address = [0; 255];
-    let mut msg: libc::msghdr = unsafe { std::mem::zeroed() };
+    let mut msg: libc::msghdr = unsafe { mem::zeroed() };
 
     if name != 0 {
         msg.msg_name = if receive {
@@ -244,7 +246,7 @@ fn message(args: Args, receive: bool) -> SyscallResult {
             [
                 args[0],
                 &mut msg as *mut _ as u64,
-                flags::message_to_linux(args[2] as u32)?,
+                socket::message_to_linux(args[2] as u32)?,
                 0,
                 0,
                 0,
@@ -294,7 +296,7 @@ fn message(args: Args, receive: bool) -> SyscallResult {
         guest[40..44].copy_from_slice(&(data.len() as u32).to_ne_bytes());
         let f = msg.msg_flags as u32;
 
-        let translated = flags::message_from_linux(f);
+        let translated = socket::message_from_linux(f);
         guest[44..48].copy_from_slice(&translated.to_ne_bytes());
 
         copy(args[1], &mut guest, true)

@@ -1,3 +1,10 @@
+use std::{
+    ffi::{CStr, OsStr},
+    fs, mem,
+    os::unix::ffi::OsStrExt,
+    slice,
+};
+
 use nix::libc::{self, SYS_exit_group, SYS_fork, SYS_getrandom};
 use std::sync::atomic::Ordering;
 
@@ -39,7 +46,7 @@ pub fn wait4(args: [u64; 6]) -> SyscallResult {
     };
 
     // Linux waitid writes a 128-byte siginfo_t and accepts rusage as its fifth argument.
-    let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
+    let mut info: libc::siginfo_t = unsafe { mem::zeroed() };
     let mut usage = [0u8; 144];
     unsafe {
         linux::syscall(
@@ -176,8 +183,6 @@ pub fn getegid(args: [u64; 6]) -> SyscallResult {
 }
 
 pub fn execve(args: [u64; 6]) -> SyscallResult {
-    use std::{ffi::CStr, os::unix::ffi::OsStrExt};
-
     let [path, mut argv, envp, ..] = args;
     if argv == 0 {
         return Err(libc::EFAULT);
@@ -187,7 +192,7 @@ pub fn execve(args: [u64; 6]) -> SyscallResult {
     for (offset, byte) in bytes.iter_mut().enumerate() {
         copy(
             path.wrapping_add(offset as u64),
-            std::slice::from_mut(byte),
+            slice::from_mut(byte),
             false,
         )?;
         if *byte == 0 {
@@ -227,8 +232,8 @@ pub fn execve(args: [u64; 6]) -> SyscallResult {
         )?;
     }
 
-    let path = std::ffi::OsStr::from_bytes(name.to_bytes());
-    let data = std::fs::read(path)
+    let path = OsStr::from_bytes(name.to_bytes());
+    let data = fs::read(path)
         .map_err(|error| errno::translate(error.raw_os_error().unwrap_or(libc::EIO)))?;
     bsdonlinux_elf::Elf::parse(&data).map_err(|_| errno::ENOEXEC)?;
 

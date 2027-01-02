@@ -1,3 +1,5 @@
+use std::{arch, mem, ptr};
+
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use nix::libc;
@@ -72,7 +74,7 @@ fn guest_mask(mask: u64, bytes: &mut [u8]) {
 pub fn sigprocmask(args: [u64; 6], mask: &mut libc::sigset_t) -> SyscallResult {
     let [how, set, old, ..] = args;
     // The kernel restores this mask on return from the SIGSYS handler.
-    let current = unsafe { &mut *std::ptr::from_mut(mask).cast::<u64>() };
+    let current = unsafe { &mut *ptr::from_mut(mask).cast::<u64>() };
     let previous = *current;
 
     if set != 0 {
@@ -101,7 +103,7 @@ static HANDLERS: [AtomicU64; 65] = [const { AtomicU64::new(0) }; 65];
 
 // A signal interrupting host dispatch must run with guest TLS and syscall
 // translation enabled. A guest longjmp can bypass the return path entirely.
-std::arch::global_asm!(
+arch::global_asm!(
     "guest_signal:",
     "mov edi, edi",
     "lea rax, [rip + {handlers}]",
@@ -124,8 +126,8 @@ std::arch::global_asm!(
     "jmp rax",
     allow = const rustix::thread::SysCallUserDispatchFastSwitch::Allow as u8,
     block = const rustix::thread::SysCallUserDispatchFastSwitch::Block as u8,
-    selector = const std::mem::offset_of!(ThreadState, selector),
-    guest_fs = const std::mem::offset_of!(ThreadState, guest_fs),
+    selector = const mem::offset_of!(ThreadState, selector),
+    guest_fs = const mem::offset_of!(ThreadState, guest_fs),
     handlers = sym HANDLERS,
     signals = sym SIGNALS,
 );
