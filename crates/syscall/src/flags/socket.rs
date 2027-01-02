@@ -141,10 +141,12 @@ pub fn option_to_linux(level: i32, name: i32) -> Result<(u64, u64), i32> {
         },
         _ => return Err(42),
     };
+
     let level = if level == 65535 {
         libc::SOL_SOCKET
     } else {
         level
     };
+
     Ok((level as u64, option as u64))
 }
