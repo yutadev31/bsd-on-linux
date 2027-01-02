@@ -22,19 +22,30 @@ pub(super) struct ThreadState {
     host_stack: AtomicUsize,
     pub(super) selector: AtomicU8,
     pub(super) guest_fs: AtomicUsize,
+    pub(super) dispatch_context: AtomicUsize,
 }
 
 impl ThreadState {
-    pub(super) fn new() -> Self {
+    pub(super) fn new() -> nix::Result<Self> {
+        // Rust installs its own alternate stack for stack overflow handling.
+        // Start each guest thread with the FreeBSD default of SS_DISABLE.
+        let stack = libc::stack_t {
+            ss_sp: std::ptr::null_mut(),
+            ss_flags: libc::SS_DISABLE,
+            ss_size: 0,
+        };
+        nix::errno::Errno::result(unsafe { libc::sigaltstack(&stack, std::ptr::null_mut()) })?;
+
         let host_fs;
         unsafe { std::arch::asm!("rdfsbase {}", out(reg) host_fs) }
 
-        Self {
+        Ok(Self {
             host_fs,
             host_stack: AtomicUsize::new(0),
             selector: AtomicU8::new(0),
             guest_fs: AtomicUsize::new(0),
-        }
+            dispatch_context: AtomicUsize::new(0),
+        })
     }
 
     pub(super) unsafe fn install(&mut self) {
@@ -42,7 +53,7 @@ impl ThreadState {
     }
 }
 
-fn state() -> &'static ThreadState {
+pub(super) fn state() -> &'static ThreadState {
     let ptr: *const ThreadState;
     unsafe {
         std::arch::asm!("rdgsbase {}", out(reg) ptr);
@@ -65,6 +76,10 @@ pub fn block_dispatch() {
 std::arch::global_asm!(
 "trampoline:",
 "push rbx",
+"push r12",
+"sub rsp, 8",
+"mov r12, gs:[{context}]",
+"mov gs:[{context}], rdx",
 "rdfsbase rbx",
 "mov gs:[{guest_fs}], rbx",
 "mov rax, gs:[0]",
@@ -73,9 +88,16 @@ std::arch::global_asm!(
 "call {handler}",
 "wrfsbase rbx",
 "mov byte ptr gs:[{selector}], al",
+"cmp qword ptr gs:[{context}], 0",
+"je 1f",
+"mov gs:[{context}], r12",
+"1:",
+"add rsp, 8",
+"pop r12",
 "pop rbx",
 "ret",
 handler = sym handler,
+context = const std::mem::offset_of!(ThreadState, dispatch_context),
 selector = const std::mem::offset_of!(ThreadState, selector),
 allow = const SysCallUserDispatchFastSwitch::Allow as u8,
 guest_fs = const std::mem::offset_of!(ThreadState, guest_fs),
@@ -103,17 +125,23 @@ extern "C" fn handler(_signal: c_int, info: *mut siginfo_t, context: *mut c_void
 
     let syscall = Syscall { number, args };
 
-    let regs = &mut uc.uc_mcontext.gregs;
-    let result = match dispatch(syscall, &mut uc.uc_sigmask) {
+    let result = match dispatch(syscall, uc) {
         DispatchOutcome::Return(result) => result,
+        DispatchOutcome::RestoreContext => {
+            // sigreturn bypasses any interrupted host dispatch.
+            state().dispatch_context.store(0, Ordering::Relaxed);
+            return SysCallUserDispatchFastSwitch::Block as u8;
+        }
         DispatchOutcome::ResumeHost { entry, stack } => {
             // Return through sigreturn before resuming the host thread.
+            let regs = &mut uc.uc_mcontext.gregs;
             regs[libc::REG_RIP as usize] = entry as *const () as i64;
             regs[libc::REG_RSP as usize] = stack as i64;
             return SysCallUserDispatchFastSwitch::Allow as u8;
         }
     };
 
+    let regs = &mut uc.uc_mcontext.gregs;
     match result {
         Ok(value) => {
             regs[REG_RAX as usize] = value.rax as i64;
@@ -141,7 +169,7 @@ pub fn init_syscall_dispatch(
         return Err(anyhow::anyhow!("FSGSBASE is required for guest TLS"));
     }
 
-    unsafe { Box::leak(Box::new(ThreadState::new())).install() }
+    unsafe { Box::leak(Box::new(ThreadState::new()?)).install() }
 
     let sa = SigAction::new(
         SigHandler::SigAction(unsafe {

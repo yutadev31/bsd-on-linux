@@ -82,7 +82,13 @@ pub fn thr_new(args: [u64; 6]) -> SyscallResult {
 
     thread::Builder::new()
         .spawn(move || {
-            let mut state = handler::ThreadState::new();
+            let mut state = match handler::ThreadState::new() {
+                Ok(state) => state,
+                Err(error) => {
+                    let _ = ready.send(Err(errno::translate(error as i32)));
+                    return;
+                }
+            };
             unsafe { state.install() }
 
             let setup = || -> SyscallResult {
