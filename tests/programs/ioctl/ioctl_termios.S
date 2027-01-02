@@ -9,6 +9,7 @@ settings: .zero 44
     mov settings+12(%rip), %r12d
 
     # TIOCSETA
+    # ioctl(0, TIOCSETA, settings)
     xor %edi, %edi
     mov $0x802c7414, %esi
     lea settings(%rip), %rdx
@@ -21,6 +22,7 @@ settings: .zero 44
 
 get_settings:
     # TIOCGETA
+    # ioctl(0, TIOCGETA, settings)
     xor %edi, %edi
     mov $0x402c7413, %esi
     lea settings(%rip), %rdx

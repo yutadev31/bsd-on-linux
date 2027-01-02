@@ -18,6 +18,8 @@
 .endm
 
 .macro close_fd fd
+
+    # close(\fd)
     mov \fd, %edi
     call_sys 6
 .endm

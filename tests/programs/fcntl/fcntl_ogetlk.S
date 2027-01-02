@@ -9,12 +9,14 @@ old_lock:
 
 .include "check.inc"
 
+    # open(file, O_RDWR | O_CREAT | O_EXCL, 0600)
     lea file(%rip), %rdi
     mov $0xa02, %esi
     mov $0600, %edx
     call_sys 5
 
     # F_OGETLK reports F_UNLCK when no conflicting lock exists.
+    # fcntl(fd, F_OGETLK, old_lock)
     mov %eax, %edi
     mov $7, %esi
     lea old_lock(%rip), %rdx

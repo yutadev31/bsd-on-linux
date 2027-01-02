@@ -8,16 +8,21 @@ symbol: .asciz "symbol"
 .include "file.inc"
 
     # Create a dangling symbolic link.
+    # symlink(missing, symbol)
     lea missing(%rip), %rdi
     lea symbol(%rip), %rsi
     call_sys 57
 
     # Use the caller's IDs so the test works without root.
+    # getuid()
     call_sys 24
+
+    # getgid()
     mov %eax, %r13d
     call_sys 47
     mov %eax, %r14d
 
+    # lchown(symbol, uid, gid)
     lea symbol(%rip), %rdi
     mov %r13d, %esi
     mov %r14d, %edx

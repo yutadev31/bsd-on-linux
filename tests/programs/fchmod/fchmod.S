@@ -3,6 +3,7 @@ buffer: .zero 1024
 
 .include "file.inc"
 
+    # fchmod(fd, 0640)
     mov %r12d, %edi
     mov $0640, %esi
     call_sys 124

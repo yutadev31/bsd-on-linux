@@ -10,12 +10,14 @@
     jmp success
 
 check_flag:
+    # fcntl(pipes[0], F_SETFL, flags)
     mov pipes(%rip), %edi
     mov $4, %esi
     mov %r12d, %edx
     call_sys 92
     expect 0
 
+    # fcntl(pipes[0], F_GETFL)
     mov pipes(%rip), %edi
     mov $3, %esi
     call_sys 92

@@ -9,12 +9,14 @@ buffer: .zero 1024
 
 .include "directory.inc"
 
+    # openat(dir_fd, file, O_RDWR | O_CREAT | O_EXCL, 0600)
     mov %r13d, %edi
     lea file(%rip), %rsi
     mov $0xa02, %edx
     mov $0600, %r10d
     call_sys 499
 
+    # symlink(file, symbol)
     lea file(%rip), %rdi
     lea symbol(%rip), %rsi
     call_sys 57
@@ -28,6 +30,7 @@ buffer: .zero 1024
     call link_symbol
 
     # The first alias is itself a symbolic link.
+    # readlink(direct, buffer, 1024)
     lea direct(%rip), %rdi
     lea buffer(%rip), %rsi
     mov $1024, %edx
@@ -47,6 +50,7 @@ buffer: .zero 1024
     jmp success
 
 link_symbol:
+    # linkat(dir_fd, symbol, dir_fd, target, flags)
     mov %r13d, %edi
     lea symbol(%rip), %rsi
     mov %r13d, %edx
@@ -54,6 +58,7 @@ link_symbol:
     ret
 
 stat_file:
+    # fstatat(dir_fd, path, buffer, AT_SYMLINK_NOFOLLOW)
     mov %r13d, %edi
     lea buffer(%rip), %rdx
     mov $0x200, %r10d

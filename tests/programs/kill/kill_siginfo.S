@@ -18,8 +18,10 @@ receive:
     xor %edx, %edx
     call_sys 416
 
-    # kill(getpid(), SIGINFO)
+    # getpid()
     call_sys 20
+
+    # kill(pid, SIGINFO)
     mov %eax, %edi
     mov $29, %esi
     call_sys 37

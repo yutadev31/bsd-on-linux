@@ -3,6 +3,7 @@ buffer: .zero 1024
 
 .include "file.inc"
 
+    # fchmodat(fd, source, 0640, 0)
     mov $-100, %edi # AT_FDCWD
     lea source(%rip), %rsi
     mov $0640, %edx
