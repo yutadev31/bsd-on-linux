@@ -1,26 +1,12 @@
-use crate::{SyscallResult, errno, guest::copy, linux};
+use crate::{SyscallResult, errno, flags::socket as flags, guest::copy, linux};
 use nix::libc as l;
 
 type Args = [u64; 6];
 type Address = [u8; 255];
 
-fn family(value: u32) -> Result<u32, i32> {
-    match value {
-        0..=2 => Ok(value),
-        28 => Ok(10),
-        _ => Err(47),
-    }
-}
-
 fn create(number: i64, mut a: Args) -> SyscallResult {
-    a[0] = family(a[0] as u32)? as u64;
-    let kind = a[1] as u32;
-    if kind & !0x3000000f != 0 {
-        return Err(errno::EINVAL);
-    }
-    a[1] = ((kind & 15)
-        | ((kind >> 28 & 1) * l::SOCK_CLOEXEC as u32)
-        | ((kind >> 29 & 1) * l::SOCK_NONBLOCK as u32)) as u64;
+    a[0] = flags::family_to_linux(a[0] as u32)? as u64;
+    a[1] = flags::type_to_linux(a[1] as u32)?;
     unsafe { linux::syscall(number, a) }
 }
 
@@ -42,7 +28,7 @@ fn input(buf: &mut Address, ptr: u64, len: u32) -> Result<u64, i32> {
         return Err(errno::EINVAL);
     }
     copy(ptr, &mut buf[..len as usize], false)?;
-    let domain = family(buf[1].into())?;
+    let domain = flags::family_to_linux(buf[1].into())?;
     buf[0] = domain as u8;
     buf[1] = 0;
     Ok(buf.as_mut_ptr() as u64)
@@ -54,27 +40,13 @@ fn output(buf: &mut Address, ptr: u64, capacity: u32, len: u32) -> Result<u32, i
     } else {
         len
     };
-    buf[1] = if buf[0] == 10 { 28 } else { buf[0] };
+    buf[1] = flags::family_from_linux(buf[0]);
     buf[0] = size as u8;
     let count = size.min(capacity);
     if count > 0 {
         copy(ptr, &mut buf[..count as usize], true)?;
     }
     Ok(count)
-}
-
-fn flags(value: u32) -> Result<u64, i32> {
-    if value & !0x600ff != 0 {
-        return Err(errno::EINVAL);
-    }
-    Ok(((value & 7)
-        | ((value & 8) << 4)
-        | ((value & 16) << 1)
-        | ((value & 32) >> 2)
-        | ((value & 64) << 2)
-        | ((value & 128) >> 1)
-        | ((value & 0x20000) >> 3)
-        | ((value & 0x40000) << 12)) as u64)
 }
 
 fn send(number: i64, mut a: Args, index: usize) -> SyscallResult {
@@ -92,7 +64,7 @@ pub fn connect(a: Args) -> SyscallResult {
     send(l::SYS_connect, a, 1)
 }
 pub fn sendto(mut a: Args) -> SyscallResult {
-    a[3] = flags(a[3] as u32)?;
+    a[3] = flags::message_to_linux(a[3] as u32)?;
     send(l::SYS_sendto, a, 4)
 }
 
@@ -133,84 +105,17 @@ pub fn getpeername(a: Args) -> SyscallResult {
     receive(l::SYS_getpeername, a, 1)
 }
 pub fn recvfrom(mut a: Args) -> SyscallResult {
-    a[3] = flags(a[3] as u32)?;
+    a[3] = flags::message_to_linux(a[3] as u32)?;
     receive(l::SYS_recvfrom, a, 4)
 }
 
-fn option(a: &mut Args) -> Result<(), i32> {
-    let name = a[2] as i32;
-    a[2] = match a[1] as i32 {
-        65535 => {
-            a[1] = l::SOL_SOCKET as u64;
-            match name {
-                1 => l::SO_DEBUG,
-                2 => l::SO_ACCEPTCONN,
-                4 => l::SO_REUSEADDR,
-                8 => l::SO_KEEPALIVE,
-                16 => l::SO_DONTROUTE,
-                32 => l::SO_BROADCAST,
-                128 => l::SO_LINGER,
-                256 => l::SO_OOBINLINE,
-                512 | 65536 => l::SO_REUSEPORT,
-                4097 => l::SO_SNDBUF,
-                4098 => l::SO_RCVBUF,
-                4099 => l::SO_SNDLOWAT,
-                4100 => l::SO_RCVLOWAT,
-                4101 => l::SO_SNDTIMEO,
-                4102 => l::SO_RCVTIMEO,
-                4103 => l::SO_ERROR,
-                4104 => l::SO_TYPE,
-                4106 => l::SO_PROTOCOL,
-                _ => return Err(42),
-            }
-        }
-        6 => match name {
-            1 => l::TCP_NODELAY,
-            2 => l::TCP_MAXSEG,
-            4 => l::TCP_CORK,
-            5 => l::TCP_QUICKACK,
-            16 => l::TCP_INFO,
-            256 => l::TCP_KEEPIDLE,
-            512 => l::TCP_KEEPINTVL,
-            1024 => l::TCP_KEEPCNT,
-            _ => return Err(42),
-        },
-        0 => match name {
-            1 => l::IP_OPTIONS,
-            3 => l::IP_TOS,
-            4 => l::IP_TTL,
-            9 => l::IP_MULTICAST_IF,
-            10 => l::IP_MULTICAST_TTL,
-            11 => l::IP_MULTICAST_LOOP,
-            12 => l::IP_ADD_MEMBERSHIP,
-            13 => l::IP_DROP_MEMBERSHIP,
-            _ => return Err(42),
-        },
-        41 => match name {
-            4 => l::IPV6_UNICAST_HOPS,
-            9 => l::IPV6_MULTICAST_IF,
-            10 => l::IPV6_MULTICAST_HOPS,
-            11 => l::IPV6_MULTICAST_LOOP,
-            12 => l::IPV6_ADD_MEMBERSHIP,
-            13 => l::IPV6_DROP_MEMBERSHIP,
-            27 => l::IPV6_V6ONLY,
-            49 => l::IPV6_RECVPKTINFO,
-            57 => l::IPV6_RECVTCLASS,
-            61 => l::IPV6_TCLASS,
-            _ => return Err(42),
-        },
-        _ => return Err(42),
-    } as u64;
-    Ok(())
-}
-
 pub fn setsockopt(mut a: Args) -> SyscallResult {
-    option(&mut a)?;
+    (a[1], a[2]) = flags::option_to_linux(a[1] as i32, a[2] as i32)?;
     unsafe { linux::syscall(l::SYS_setsockopt, a) }
 }
 
 pub fn getsockopt(mut a: Args) -> SyscallResult {
-    option(&mut a)?;
+    (a[1], a[2]) = flags::option_to_linux(a[1] as i32, a[2] as i32)?;
     let result = unsafe { linux::syscall(l::SYS_getsockopt, a) }?;
     if a[1] == 1 && a[2] == l::SO_ERROR as u64 {
         let mut bytes = [0; 4];
@@ -288,7 +193,7 @@ fn message(a: Args, receive: bool) -> SyscallResult {
             [
                 a[0],
                 &mut msg as *mut _ as u64,
-                flags(a[2] as u32)?,
+                flags::message_to_linux(a[2] as u32)?,
                 0,
                 0,
                 0,
@@ -326,7 +231,7 @@ fn message(a: Args, receive: bool) -> SyscallResult {
         }
         guest[40..44].copy_from_slice(&(data.len() as u32).to_ne_bytes());
         let f = msg.msg_flags as u32;
-        let translated = (f & 7) | ((f & 32) >> 1) | ((f & 128) >> 4) | ((f & 8) << 2);
+        let translated = flags::message_from_linux(f);
         guest[44..48].copy_from_slice(&translated.to_ne_bytes());
         copy(a[1], &mut guest, true)
     })();
