@@ -199,16 +199,8 @@ pub fn umtx_op(args: [u64; 6]) -> SyscallResult {
         if length == 24 {
             let flags = u32::from_ne_bytes(time[16..20].try_into().unwrap());
             let clock = u32::from_ne_bytes(time[20..].try_into().unwrap());
-            if flags > 1 || !matches!(clock, 0 | 4) {
-                return Err(errno::EINVAL);
-            }
 
-            if flags == 1 {
-                command = libc::FUTEX_WAIT_BITSET;
-                if clock == 0 {
-                    command |= libc::FUTEX_CLOCK_REALTIME;
-                }
-            }
+            command = crate::flags::umtx_op::wait_to_linux(flags, clock)?;
         }
     }
 

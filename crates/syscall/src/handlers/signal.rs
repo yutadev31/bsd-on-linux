@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use nix::libc;
 
 use crate::{
-    SyscallResult, errno,
+    SyscallResult, errno, flags,
     guest::copy,
     handler::{RESTORER, ThreadState},
     linux,
@@ -148,16 +148,6 @@ static SIGNALS: [u8; 65] = {
     signals
 };
 
-const FLAGS: [(u32, i32); 7] = [
-    (1, libc::SA_ONSTACK),
-    (2, libc::SA_RESTART),
-    (4, libc::SA_RESETHAND),
-    (8, libc::SA_NOCLDSTOP),
-    (16, libc::SA_NODEFER),
-    (32, libc::SA_NOCLDWAIT),
-    (64, libc::SA_SIGINFO),
-];
-
 pub fn sigaction(args: [u64; 6]) -> SyscallResult {
     let [signal, act, old, ..] = args;
     let host = linux_signal(signal as i32).ok_or(errno::EINVAL)?;
@@ -178,20 +168,10 @@ pub fn sigaction(args: [u64; 6]) -> SyscallResult {
         let target = u64::from_ne_bytes(bytes[..8].try_into().unwrap());
         let flags = u32::from_ne_bytes(bytes[8..12].try_into().unwrap());
 
-        if flags & !127 != 0 {
-            return Err(errno::EINVAL);
-        }
-
         action[0] = target;
-        action[1] = 0x04000000;
+        action[1] = flags::sigaction::to_linux(flags)?;
         action[2] = RESTORER.load(Ordering::Relaxed) as u64;
         action[3] = host_mask(&bytes[12..28]);
-
-        for (guest, linux) in FLAGS {
-            if flags & guest != 0 {
-                action[1] |= linux as u32 as u64;
-            }
-        }
 
         if target > 1 {
             slot.store(target, Ordering::Release);
@@ -226,14 +206,7 @@ pub fn sigaction(args: [u64; 6]) -> SyscallResult {
             previous[0]
         };
         bytes[..8].copy_from_slice(&handler.to_ne_bytes());
-        let mut flags = 0;
-
-        for (guest, linux) in FLAGS {
-            if previous[1] as i32 & linux != 0 {
-                flags |= guest;
-            }
-        }
-
+        let flags = flags::sigaction::to_freebsd(previous[1]);
         bytes[8..12].copy_from_slice(&flags.to_ne_bytes());
         guest_mask(previous[3], &mut bytes[12..28]);
         copy(old, &mut bytes, true)?;

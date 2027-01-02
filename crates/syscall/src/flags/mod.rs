@@ -1,6 +1,14 @@
+pub mod fcntl;
 pub mod fstatat;
 pub mod linkat;
 pub mod mmap;
+pub mod mprotect;
 pub mod open;
+pub mod pipe2;
+pub mod poll;
+pub mod sigaction;
 pub mod socket;
+pub mod termios;
+pub mod umtx_op;
+pub mod unlinkat;
 pub mod wait4;
