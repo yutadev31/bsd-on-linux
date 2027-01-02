@@ -1,6 +1,6 @@
 use nix::libc;
 
-use crate::syscall::errno;
+use crate::errno;
 
 const AT_FDCWD: i32 = -100;
 const AT_SYMLINK_NOFOLLOW: u32 = 0x200;

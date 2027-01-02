@@ -1,4 +1,4 @@
-use crate::syscall::{Syscall, SyscallResult, errno::ENOSYS, handlers, numbers::*};
+use crate::{Syscall, SyscallResult, errno::ENOSYS, handlers, numbers::*};
 
 pub enum DispatchOutcome {
     Return(SyscallResult),

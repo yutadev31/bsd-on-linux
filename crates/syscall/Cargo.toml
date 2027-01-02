@@ -1,0 +1,10 @@
+[package]
+name = "bsdonlinux-syscall"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+bsdonlinux-elf.workspace = true
+nix = { workspace = true, features = ["signal"] }
+rustix = { workspace = true, features = ["thread"] }

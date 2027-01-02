@@ -4,7 +4,7 @@ use anyhow::{Context, ensure};
 use elf::abi::{PF_R, PF_W, PF_X};
 use nix::sys::mman::{MapFlags, ProtFlags, mmap_anonymous, mprotect, munmap};
 
-use crate::loader::layout::SegmentLayout;
+use crate::layout::SegmentLayout;
 
 pub struct MappedRegion {
     addr: NonNull<c_void>,
@@ -22,6 +22,7 @@ impl Drop for MappedRegion {
 pub fn map_segments(
     layouts: &[SegmentLayout],
     dynamic: bool,
+    page_size: u64,
 ) -> anyhow::Result<(Vec<MappedRegion>, u64)> {
     if !dynamic {
         let mut ranges = layouts
@@ -65,7 +66,7 @@ pub fn map_segments(
         .map(|layout| layout.align)
         .max()
         .context("Missing PT_LOAD")?;
-    let extra = usize::try_from(align - crate::page_size())?;
+    let extra = usize::try_from(align - page_size)?;
     let reservation = len.checked_add(extra).context("Image size overflow")?;
 
     let addr = unsafe {
@@ -270,9 +271,7 @@ mod tests {
             page_start: start,
             page_end: start + 4096,
             vaddr: start + offset,
-            offset,
             filesz: 1,
-            memsz: 1,
             align: 4096,
             flags,
         }
@@ -284,7 +283,7 @@ mod tests {
             layout(0x200000000000, 0, PF_R),
             layout(0x200000000000, 128, PF_R),
         ];
-        let (regions, bias) = map_segments(&layouts, false)?;
+        let (regions, bias) = map_segments(&layouts, false, 4096)?;
         assert_eq!(regions.len(), 1);
         copy_segment_data([&b"a"[..], &b"b"[..]], &layouts, &regions, bias)?;
         protect_segments(&layouts, &regions, bias)?;
@@ -298,7 +297,7 @@ mod tests {
         let mut layouts = [layout(0, 0, PF_R | PF_X), layout(4096, 128, PF_R | PF_W)];
         layouts[0].page_end = 8192;
         layouts[1].page_end = 12288;
-        let (regions, bias) = map_segments(&layouts, true)?;
+        let (regions, bias) = map_segments(&layouts, true, 4096)?;
         protect_segments(&layouts, &regions, bias)?;
 
         let maps = std::fs::read_to_string("/proc/self/maps")?;
@@ -317,7 +316,7 @@ mod tests {
     fn dynamic_bias_respects_largest_alignment() -> anyhow::Result<()> {
         let mut layouts = [layout(4096, 0, PF_R), layout(8192, 0, PF_R)];
         layouts[1].align = 2 * 1024 * 1024;
-        let (regions, bias) = map_segments(&layouts, true)?;
+        let (regions, bias) = map_segments(&layouts, true, 4096)?;
         assert_eq!(bias % layouts[1].align, 0);
         assert_eq!(regions[0].addr.as_ptr() as u64, bias + 4096);
         assert_eq!(regions[0].len, 8192);

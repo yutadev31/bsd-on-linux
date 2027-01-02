@@ -1,8 +1,9 @@
-use crate::syscall::{SyscallResult, errno::ENOSYS, linux};
+use crate::{SyscallResult, errno::ENOSYS, linux};
 use nix::libc::{self, SYS_madvise, SYS_munmap};
+use std::sync::atomic::Ordering;
 
 pub fn mmap(mut args: [u64; 6]) -> SyscallResult {
-    let page = crate::page_size();
+    let page = crate::PAGE_SIZE.load(Ordering::Relaxed);
     if page == 0 || args[1] == 0 {
         return Err(libc::EINVAL);
     }
@@ -60,7 +61,7 @@ pub fn minherit(mut args: [u64; 6]) -> SyscallResult {
 }
 
 fn round_page_range(args: &mut [u64; 6]) -> Result<(), i32> {
-    let page = crate::page_size();
+    let page = crate::PAGE_SIZE.load(Ordering::Relaxed);
     let offset = args[0] % page;
     args[0] -= offset;
     args[1] = args[1]

@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use nix::libc;
 
 use super::process::freebsd_signal;
-use crate::syscall::{SyscallResult, errno, guest::copy, handler::RESTORER, linux};
+use crate::{SyscallResult, errno, guest::copy, handler::RESTORER, linux};
 
 fn linux_signal(signal: i32) -> Option<i32> {
     (1..=64).find(|&host| freebsd_signal(host) == signal)

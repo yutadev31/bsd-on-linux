@@ -1,6 +1,6 @@
 use core::arch::asm;
 
-use crate::syscall::{SyscallResult, errno};
+use crate::{SyscallResult, errno};
 
 pub unsafe fn syscall(number: i64, args: [u64; 6]) -> SyscallResult {
     let ret: u64;

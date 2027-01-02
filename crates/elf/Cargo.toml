@@ -1,0 +1,8 @@
+[package]
+name = "bsdonlinux-elf"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+elf.workspace = true

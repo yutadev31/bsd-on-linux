@@ -1,0 +1,10 @@
+[package]
+name = "bsdonlinux-loader"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+bsdonlinux-elf.workspace = true
+elf.workspace = true
+nix = { workspace = true, features = ["mman"] }

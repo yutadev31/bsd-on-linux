@@ -1,9 +1,7 @@
 use nix::libc::{self, SYS_exit_group, SYS_fork, SYS_getrandom};
+use std::sync::atomic::Ordering;
 
-use crate::{
-    loader::stack,
-    syscall::{SyscallResult, SyscallReturn, errno, guest::copy, handler, linux},
-};
+use crate::{SyscallResult, SyscallReturn, errno, guest::copy, handler, linux};
 
 pub fn issetugid() -> SyscallResult {
     Ok(SyscallReturn {
@@ -120,7 +118,7 @@ pub fn getrlimit(args: [u64; 6]) -> SyscallResult {
         return Err(errno::ENOSYS);
     }
 
-    let size = stack::active_size().to_ne_bytes();
+    let size = crate::STACK_SIZE.load(Ordering::Relaxed).to_ne_bytes();
     let mut limits = [0; 16];
     limits[..8].copy_from_slice(&size);
     limits[8..].copy_from_slice(&size);
@@ -138,7 +136,10 @@ pub fn sysctl(args: [u64; 6]) -> SyscallResult {
     let key = i32::from_ne_bytes(name[4..].try_into().unwrap());
 
     let mut value = match (domain, key) {
-        (1, 33) => stack::active_top().to_ne_bytes().to_vec(),
+        (1, 33) => crate::STACK_TOP
+            .load(Ordering::Relaxed)
+            .to_ne_bytes()
+            .to_vec(),
         (6, 3) => {
             let count = unsafe { libc::sysconf(libc::_SC_NPROCESSORS_CONF) };
             if count <= 0 {
@@ -247,7 +248,7 @@ pub fn execve(args: [u64; 6]) -> SyscallResult {
     let path = std::ffi::OsStr::from_bytes(name.to_bytes());
     let data = std::fs::read(path)
         .map_err(|error| errno::translate(error.raw_os_error().unwrap_or(libc::EIO)))?;
-    crate::elf::Elf::parse(&data).map_err(|_| libc::ENOEXEC)?;
+    bsdonlinux_elf::Elf::parse(&data).map_err(|_| libc::ENOEXEC)?;
 
     unsafe {
         linux::syscall(

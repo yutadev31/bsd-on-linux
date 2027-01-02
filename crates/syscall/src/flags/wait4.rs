@@ -1,6 +1,6 @@
 use nix::libc;
 
-use crate::syscall::errno;
+use crate::errno;
 
 // FreeBSD sys/sys/wait.h
 const WNOHANG: u32 = 1;

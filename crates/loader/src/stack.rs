@@ -1,27 +1,11 @@
-use std::{
-    ffi::c_void,
-    num::NonZeroUsize,
-    ptr::NonNull,
-    sync::atomic::{AtomicUsize, Ordering},
-};
+use std::{ffi::c_void, num::NonZeroUsize, ptr::NonNull};
 
 use anyhow::ensure;
 use nix::sys::mman::{MapFlags, ProtFlags, mmap_anonymous, mprotect};
 
-use crate::elf::AuxEntry;
+use bsdonlinux_elf::AuxEntry;
 
 pub const STACK_SIZE: usize = 8 * 1024 * 1024;
-
-static ACTIVE_TOP: AtomicUsize = AtomicUsize::new(0);
-static ACTIVE_SIZE: AtomicUsize = AtomicUsize::new(0);
-
-pub fn active_top() -> usize {
-    ACTIVE_TOP.load(Ordering::Relaxed)
-}
-
-pub fn active_size() -> usize {
-    ACTIVE_SIZE.load(Ordering::Relaxed)
-}
 
 pub struct Stack {
     base: NonNull<c_void>,
@@ -42,8 +26,8 @@ impl Stack {
         self.size - self.guard_size
     }
 
-    pub fn allocate(size: usize) -> anyhow::Result<Self> {
-        let guard_size = crate::page_size() as usize;
+    pub fn allocate(size: usize, page_size: u64) -> anyhow::Result<Self> {
+        let guard_size = page_size as usize;
 
         let base = unsafe {
             mmap_anonymous(
@@ -62,9 +46,6 @@ impl Stack {
 
         stack.protect()?;
 
-        ACTIVE_TOP.store(stack.top(), Ordering::Relaxed);
-        ACTIVE_SIZE.store(stack.size(), Ordering::Relaxed);
-
         Ok(stack)
     }
 
@@ -78,9 +59,6 @@ impl Stack {
 
 impl Drop for Stack {
     fn drop(&mut self) {
-        ACTIVE_TOP.store(0, Ordering::Relaxed);
-        ACTIVE_SIZE.store(0, Ordering::Relaxed);
-
         unsafe {
             let _ = nix::sys::mman::munmap(self.base, self.size);
         }

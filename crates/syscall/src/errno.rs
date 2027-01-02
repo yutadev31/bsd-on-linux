@@ -1,6 +1,6 @@
 use nix::libc;
 
-use crate::syscall::{SyscallResult, SyscallReturn};
+use crate::{SyscallResult, SyscallReturn};
 
 pub const EIO: i32 = 5;
 pub const EINVAL: i32 = 22;
