@@ -14,9 +14,12 @@ old_lock:
     mov $0600, %edx
     call_sys 5
 
-    # F_OGETLK is unsupported by BSD on Linux.
+    # F_OGETLK reports F_UNLCK when no conflicting lock exists.
     mov %eax, %edi
     mov $7, %esi
     lea old_lock(%rip), %rdx
-    expect_error 92, 45
+    call_sys 92
+    expect 0
+    cmpw $2, old_lock+20(%rip)
+    jne fail
     jmp success

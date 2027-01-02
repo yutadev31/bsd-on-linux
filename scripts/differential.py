@@ -19,9 +19,6 @@ PROGRAMS = ROOT / "target/test-programs"
 
 TERMINAL_TESTS = {"ioctl_termios", "ioctl_winsize"}
 
-# FreeBSD supports F_OGETLK. Check the emulator's explicit rejection locally.
-LOCAL_ONLY = {"fcntl_unsupported_command"}
-
 
 @contextmanager
 def terminal():
@@ -203,10 +200,7 @@ def run_tests(ssh, programs):
     for path in programs:
         binary = path.read_bytes()
         needs_terminal = path.name in TERMINAL_TESTS
-        if path.name in LOCAL_ONLY:
-            expected = (0, b"", b"")
-        else:
-            expected = reference(ssh, binary, needs_terminal)
+        expected = reference(ssh, binary, needs_terminal)
         stdin_context = terminal() if needs_terminal else nullcontext(subprocess.DEVNULL)
         with tempfile.TemporaryDirectory() as directory, stdin_context as stdin:
             (Path(directory) / "sysroot").symlink_to(ROOT / "sysroot")
