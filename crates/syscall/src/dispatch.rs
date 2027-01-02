@@ -85,7 +85,7 @@ pub fn dispatch(syscall: Syscall, mask: &mut nix::libc::sigset_t) -> DispatchOut
         SYS_FREEBSD11_KEVENT => handlers::kqueue::kevent(syscall.args, mask, 32),
         SYS_THR_EXIT => return handlers::thread::thr_exit(syscall.args[0]),
         SYS_THR_SELF => handlers::process::thr_self(syscall.args),
-        SYS__UMTX_OP => handlers::thread::_umtx_op(syscall.args),
+        SYS__UMTX_OP => handlers::thread::umtx_op(syscall.args),
         SYS_THR_NEW => handlers::thread::thr_new(syscall.args),
         SYS_PREAD => handlers::fs::pread(syscall.args),
         SYS_PWRITE => handlers::fs::pwrite(syscall.args),
