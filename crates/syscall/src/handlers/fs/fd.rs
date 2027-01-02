@@ -5,7 +5,7 @@ use nix::{
     libc::{SYS_close, SYS_open},
 };
 
-use crate::{SyscallResult, errno, flags, guest::copy, linux};
+use crate::{SyscallResult, errno, flags, guest::copy, handlers, linux};
 
 pub fn open(mut args: [u64; 6]) -> SyscallResult {
     args[1] = flags::open::to_linux(args[1] as u32)? as u64;
@@ -48,7 +48,7 @@ fn translate_open_error(result: SyscallResult, dirfd: u64, path: u64, flags: u64
 }
 
 pub fn close(args: [u64; 6]) -> SyscallResult {
-    super::super::kqueue::close(args[0] as i32)?;
+    handlers::kqueue::close(args[0] as i32)?;
     unsafe { linux::syscall(SYS_close, args) }
 }
 
