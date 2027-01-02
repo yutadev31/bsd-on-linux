@@ -11,7 +11,7 @@ use nix::{
 };
 use rustix::thread::{SysCallUserDispatchFastSwitch, enable_syscall_user_dispatch};
 
-use crate::syscall::{
+use crate::{
     Syscall,
     dispatch::{DispatchOutcome, dispatch},
 };
@@ -129,7 +129,11 @@ extern "C" fn handler(_signal: c_int, info: *mut siginfo_t, context: *mut c_void
     block_dispatch();
 }
 
-pub fn init_syscall_dispatch() -> anyhow::Result<()> {
+pub fn init_syscall_dispatch(
+    page_size: u64,
+    stack_top: usize,
+    stack_size: usize,
+) -> anyhow::Result<()> {
     if unsafe { libc::getauxval(libc::AT_HWCAP2) } & 2 == 0 {
         return Err(anyhow::anyhow!("FSGSBASE is required for guest TLS"));
     }
@@ -159,7 +163,11 @@ pub fn init_syscall_dispatch() -> anyhow::Result<()> {
     let restorer = get_signal_restorer()?;
 
     RESTORER.store(restorer, Ordering::Relaxed);
-    let page_size = crate::page_size() as usize;
+    crate::PAGE_SIZE.store(page_size, Ordering::Relaxed);
+    crate::STACK_TOP.store(stack_top, Ordering::Relaxed);
+    crate::STACK_SIZE.store(stack_size, Ordering::Relaxed);
+
+    let page_size = page_size as usize;
 
     let start = restorer & !(page_size - 1);
 

@@ -28,12 +28,13 @@ pub fn build_auxv(
     phdr_addr: u64,
     entry: u64,
     base: u64,
+    page_size: u64,
 ) -> Vec<AuxEntry> {
     vec![
         AuxEntry::new(AT_PHDR, phdr_addr),
         AuxEntry::new(AT_PHENT, elf.ehdr.e_phentsize as u64),
         AuxEntry::new(AT_PHNUM, elf.ehdr.e_phnum as u64),
-        AuxEntry::new(AT_PAGESZ, crate::page_size()),
+        AuxEntry::new(AT_PAGESZ, page_size),
         AuxEntry::new(AT_BASE, base),
         AuxEntry::new(AT_FLAGS, 0),
         AuxEntry::new(AT_ENTRY, entry),

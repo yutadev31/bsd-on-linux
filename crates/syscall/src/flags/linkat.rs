@@ -1,6 +1,6 @@
 use nix::libc;
 
-use crate::syscall::errno;
+use crate::errno;
 
 pub const AT_SYMLINK_FOLLOW: u32 = 0x0400;
 const AT_RESOLVE_BENEATH: u32 = 0x2000;

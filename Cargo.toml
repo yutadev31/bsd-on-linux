@@ -1,10 +1,27 @@
-[package]
-name = "bsdonlinux"
+[workspace]
+members = ["crates/*"]
+resolver = "3"
+
+[workspace.package]
 version = "0.1.0"
 edition = "2024"
 
-[dependencies]
+[workspace.dependencies]
+bsdonlinux-elf = { path = "crates/elf" }
+bsdonlinux-loader = { path = "crates/loader" }
+bsdonlinux-syscall = { path = "crates/syscall" }
 anyhow = "1.0.105"
 elf = "0.8.0"
-nix = { version = "0.32.0", features = ["feature", "mman", "signal"] }
-rustix = { version = "1.1.7", features = ["thread"] }
+nix = "0.32.0"
+rustix = "1.1.7"
+
+[package]
+name = "bsdonlinux"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+bsdonlinux-loader.workspace = true
+bsdonlinux-syscall.workspace = true
+anyhow.workspace = true
+nix = { workspace = true, features = ["feature"] }

@@ -8,9 +8,7 @@ use std::{
 
 use nix::libc;
 
-use crate::syscall::{
-    SyscallResult, dispatch::DispatchOutcome, errno, guest::copy, handler, linux,
-};
+use crate::{SyscallResult, dispatch::DispatchOutcome, errno, guest::copy, handler, linux};
 
 static LIVE_THREADS: AtomicUsize = AtomicUsize::new(1);
 

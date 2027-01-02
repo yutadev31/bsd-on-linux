@@ -2,7 +2,7 @@ use nix::libc::{self, SYS_close, SYS_open, SYS_read, SYS_write, SYS_writev};
 
 use crate::{
     flags,
-    syscall::{SyscallResult, errno, guest::copy, linux},
+    {SyscallResult, errno, guest::copy, linux},
 };
 
 pub fn read(args: [u64; 6]) -> SyscallResult {
@@ -299,7 +299,7 @@ fn acl_pathconf(args: [u64; 6], stat_syscall: i64) -> SyscallResult {
     }
 
     // The compatibility layer does not expose NFSv4 ACLs.
-    Ok(crate::syscall::SyscallReturn { rax: 0, rdx: None })
+    Ok(crate::SyscallReturn { rax: 0, rdx: None })
 }
 
 pub fn unlink(args: [u64; 6]) -> SyscallResult {
@@ -818,5 +818,5 @@ fn set_termios(fd: u64, address: u64, action: i32) -> SyscallResult {
         return Err(errno::translate(nix::errno::Errno::last_raw()));
     }
 
-    Ok(crate::syscall::SyscallReturn { rax: 0, rdx: None })
+    Ok(crate::SyscallReturn { rax: 0, rdx: None })
 }

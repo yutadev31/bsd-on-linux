@@ -19,7 +19,35 @@ name = "bsdonlinux"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "bsdonlinux-loader",
+ "bsdonlinux-syscall",
+ "nix",
+]
+
+[[package]]
+name = "bsdonlinux-elf"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
  "elf",
+]
+
+[[package]]
+name = "bsdonlinux-loader"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "bsdonlinux-elf",
+ "elf",
+ "nix",
+]
+
+[[package]]
+name = "bsdonlinux-syscall"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "bsdonlinux-elf",
  "nix",
  "rustix",
 ]

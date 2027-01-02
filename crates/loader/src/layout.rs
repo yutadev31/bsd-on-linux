@@ -9,10 +9,8 @@ pub struct SegmentLayout {
     pub page_end: u64,
 
     pub vaddr: u64,
-    pub offset: u64,
 
     pub filesz: u64,
-    pub memsz: u64,
 
     pub align: u64,
     pub flags: u32,
@@ -22,17 +20,12 @@ impl SegmentLayout {
     pub fn mapping_size(&self) -> u64 {
         self.page_end - self.page_start
     }
-
-    pub fn zero_size(&self) -> u64 {
-        self.memsz - self.filesz
-    }
 }
 
 pub fn plan_segment_layouts<'a>(
     program_headers: impl IntoIterator<Item = &'a ProgramHeader>,
+    page_size: u64,
 ) -> anyhow::Result<Vec<SegmentLayout>> {
-    let page_size = crate::page_size();
-
     let layouts = program_headers
         .into_iter()
         .map(|ph| {
@@ -52,10 +45,8 @@ pub fn plan_segment_layouts<'a>(
                 page_end: align_down(end, page_size),
 
                 vaddr: ph.p_vaddr,
-                offset: ph.p_offset,
 
                 filesz: ph.p_filesz,
-                memsz: ph.p_memsz,
 
                 align: ph.p_align.max(page_size),
                 flags: ph.p_flags,

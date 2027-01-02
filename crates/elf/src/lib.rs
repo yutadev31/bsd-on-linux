@@ -1,10 +1,12 @@
+#![forbid(unsafe_code)]
+
 use anyhow::Context;
 use elf::{ElfBytes, endian::LittleEndian};
 
-use crate::elf::{
+use crate::{
     auxv::build_auxv,
     header::validate_elf_header,
-    segment::{ElfSegments, LoadSegment, parse_segments},
+    segment::{ElfSegments, parse_segments},
 };
 
 mod auxv;
@@ -12,6 +14,7 @@ mod header;
 mod segment;
 
 pub use auxv::AuxEntry;
+pub use segment::LoadSegment;
 
 pub struct Elf<'a> {
     inner: ElfBytes<'a, LittleEndian>,
@@ -36,7 +39,12 @@ impl<'a> Elf<'a> {
         self.segments.interpreter
     }
 
-    pub fn build_auxv(&self, bias: u64, base: u64) -> anyhow::Result<Vec<auxv::AuxEntry>> {
+    pub fn build_auxv(
+        &self,
+        bias: u64,
+        base: u64,
+        page_size: u64,
+    ) -> anyhow::Result<Vec<auxv::AuxEntry>> {
         let phdr_addr = match self.segments.phdr {
             Some(phdr) => phdr.p_vaddr,
             None => {
@@ -62,7 +70,13 @@ impl<'a> Elf<'a> {
         };
 
         let phdr_addr = phdr_addr.checked_add(bias).context("AT_PHDR overflow")?;
-        let auxv = build_auxv(&self.inner, phdr_addr, self.entry_point(bias)?, base);
+        let auxv = build_auxv(
+            &self.inner,
+            phdr_addr,
+            self.entry_point(bias)?,
+            base,
+            page_size,
+        );
 
         Ok(auxv)
     }

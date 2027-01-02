@@ -1,6 +1,6 @@
 use nix::libc;
 
-use crate::syscall::{SyscallResult, errno, guest::copy, linux};
+use crate::{SyscallResult, errno, guest::copy, linux};
 
 pub fn clock_gettime(mut args: [u64; 6]) -> SyscallResult {
     let clock = args[0] as i32;
