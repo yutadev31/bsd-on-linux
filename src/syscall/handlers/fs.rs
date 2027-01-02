@@ -113,7 +113,7 @@ pub fn fcntl(mut args: [u64; 6]) -> SyscallResult {
         5 => libc::F_GETOWN,
         6 => libc::F_SETOWN,
         10 => return dup2(args),
-        11..=13 => return record_lock(args, command),
+        7 | 11..=13 => return record_lock(args, command),
         17 => libc::F_DUPFD_CLOEXEC,
         18 => {
             if args[0] as i32 == value {
@@ -129,7 +129,7 @@ pub fn fcntl(mut args: [u64; 6]) -> SyscallResult {
         }
         19 => libc::F_ADD_SEALS,
         20 => libc::F_GET_SEALS,
-        7..=9 | 14..=16 | 21..=24 => return Err(errno::EOPNOTSUPP),
+        8..=9 | 14..=16 | 21..=24 => return Err(errno::EOPNOTSUPP),
         _ => return Err(errno::EINVAL),
     } as u64;
 
@@ -144,8 +144,9 @@ pub fn fcntl(mut args: [u64; 6]) -> SyscallResult {
 
 fn record_lock(mut args: [u64; 6], command: i32) -> SyscallResult {
     let address = args[2];
-    let mut bytes = [0; 32];
-    copy(address, &mut bytes, false)?;
+    let mut storage = [0; 32];
+    let bytes = &mut storage[..if command == 7 { 24 } else { 32 }];
+    copy(address, bytes, false)?;
 
     // FreeBSD amd64 puts the offsets before the lock type and whence.
     let mut lock: libc::flock = unsafe { std::mem::zeroed() };
@@ -160,7 +161,7 @@ fn record_lock(mut args: [u64; 6], command: i32) -> SyscallResult {
     lock.l_whence = i16::from_ne_bytes([bytes[22], bytes[23]]);
 
     args[1] = match command {
-        11 => libc::F_GETLK,
+        7 | 11 => libc::F_GETLK,
         12 => libc::F_SETLK,
         _ => libc::F_SETLKW,
     } as u64;
@@ -168,7 +169,7 @@ fn record_lock(mut args: [u64; 6], command: i32) -> SyscallResult {
 
     let result = unsafe { linux::syscall(libc::SYS_fcntl, args) }?;
 
-    if command == 11 {
+    if args[1] == libc::F_GETLK as u64 {
         let kind: i16 = match lock.l_type as i32 {
             libc::F_RDLCK => 1,
             libc::F_UNLCK => 2,
@@ -183,10 +184,12 @@ fn record_lock(mut args: [u64; 6], command: i32) -> SyscallResult {
             bytes[8..16].copy_from_slice(&lock.l_len.to_ne_bytes());
             bytes[16..20].copy_from_slice(&lock.l_pid.to_ne_bytes());
             bytes[22..24].copy_from_slice(&lock.l_whence.to_ne_bytes());
-            bytes[24..28].fill(0);
+            if command == 11 {
+                bytes[24..28].fill(0);
+            }
         }
 
-        copy(address, &mut bytes, true)?;
+        copy(address, bytes, true)?;
     }
 
     Ok(result)
