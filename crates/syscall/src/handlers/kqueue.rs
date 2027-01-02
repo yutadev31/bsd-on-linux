@@ -1,5 +1,12 @@
 use super::readiness::wait_mask;
-use crate::{SyscallResult, errno, guest::copy};
+use crate::{
+    SyscallResult, errno,
+    flags::kevent::{
+        self, ADD, CLEAR, DELETE, DISABLE, DISPATCH, ENABLE, EOF, ERROR, NOTE_TRIGGER, ONESHOT,
+        READ, RECEIPT, TIMER, USER, WRITE,
+    },
+    guest::copy,
+};
 use nix::libc;
 use std::{
     collections::BTreeMap,
@@ -7,20 +14,6 @@ use std::{
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
-
-const ADD: u16 = 1;
-const DELETE: u16 = 2;
-const ENABLE: u16 = 4;
-const DISABLE: u16 = 8;
-const ONESHOT: u16 = 16;
-const CLEAR: u16 = 32;
-const RECEIPT: u16 = 64;
-const DISPATCH: u16 = 128;
-
-const READ: i16 = -1;
-const WRITE: i16 = -2;
-const TIMER: i16 = -7;
-const USER: i16 = -11;
 
 type Key = (u64, i16);
 
@@ -136,21 +129,7 @@ fn change(queue: &mut Queue, bytes: [u8; 64], flags: u16) -> Result<(), i32> {
             TIMER => {
                 let data = i64::from_ne_bytes(bytes[16..24].try_into().unwrap());
 
-                if data < 0 {
-                    return Err(errno::EINVAL);
-                }
-
-                let unit = match fflags {
-                    0 => 1_000_000,
-                    1 => 1_000_000_000,
-                    2 => 1000,
-                    4 => 1,
-                    _ => return Err(errno::EINVAL),
-                };
-
-                interval = Duration::from_nanos(
-                    (data as u64).checked_mul(unit).ok_or(errno::EINVAL)?.max(1),
-                );
+                interval = kevent::timer_interval(fflags, data)?;
             }
 
             USER => (),
@@ -185,17 +164,9 @@ fn change(queue: &mut Queue, bytes: [u8; 64], flags: u16) -> Result<(), i32> {
     }
 
     if filter == USER {
-        note.pending |= fflags & 0x01000000 != 0;
-
-        let old = u32::from_ne_bytes(note.bytes[12..16].try_into().unwrap()) & 0xffffff;
-        let value = fflags & 0xffffff;
-
-        let result = match fflags >> 30 {
-            1 => old & value,
-            2 => old | value,
-            3 => value,
-            _ => old,
-        };
+        let old = u32::from_ne_bytes(note.bytes[12..16].try_into().unwrap());
+        let result = kevent::user_flags(old, fflags);
+        note.pending |= fflags & NOTE_TRIGGER != 0;
 
         note.bytes[12..16].copy_from_slice(&result.to_ne_bytes());
     }
@@ -276,7 +247,7 @@ pub fn kevent(args: [u64; 6], saved: &libc::sigset_t, size: usize) -> SyscallRes
                 events.wrapping_add(written as u64 * size as u64),
                 size,
                 bytes,
-                0x4000,
+                ERROR,
                 result.err().unwrap_or(0) as i64,
             )?;
             written += 1;
@@ -416,12 +387,12 @@ pub fn kevent(args: [u64; 6], saved: &libc::sigset_t, size: usize) -> SyscallRes
                         }
 
                         if event.events as i32 & (libc::EPOLLHUP | libc::EPOLLERR) != 0 {
-                            flags |= 0x8000
+                            flags |= EOF
                         }
                     }
 
                     if revents & (libc::POLLHUP | libc::POLLERR) != 0 {
-                        flags |= 0x8000
+                        flags |= EOF
                     }
 
                     let mut available = 0i32;

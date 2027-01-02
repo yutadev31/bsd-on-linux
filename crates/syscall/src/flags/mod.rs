@@ -1,5 +1,6 @@
 pub mod fcntl;
 pub mod fstatat;
+pub mod kevent;
 pub mod linkat;
 pub mod mmap;
 pub mod mprotect;
