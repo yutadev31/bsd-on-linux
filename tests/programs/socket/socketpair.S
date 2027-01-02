@@ -31,10 +31,10 @@ recv_header: .quad 0, 0, recv_vectors, 2, 0, 0
 
     mov pair+4(%rip), %edi
     lea recv_header(%rip), %rsi
-    xor %edx, %edx
+    mov $0x40, %edx
     call_sys 27
     expect 4
-    cmpl $0, recv_header+44(%rip)
+    cmpl $0x40, recv_header+44(%rip)
     jne fail
     mov payload(%rip), %eax
     cmp buffer(%rip), %eax

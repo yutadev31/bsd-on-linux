@@ -31,8 +31,8 @@ value: .zero 4
     expect 0
     cmpl $4, length(%rip)
     jne fail
-    cmpl $0, value(%rip)
-    je fail
+    cmpl $8, value(%rip)
+    jne fail
 
     close_fd %r12d
     jmp success
