@@ -8,8 +8,10 @@ timeout: .quad 0, 0
 event: .zero 64
 payload: .byte 1
 
+.set use_failure_register, 1
 .include "pipe.inc"
 
+    mov $2, %r13d
     # kqueue()
     call_sys 362
 
@@ -17,6 +19,7 @@ payload: .byte 1
     mov pipes(%rip), %eax
     mov %eax, change(%rip)
 
+    mov $3, %r13d
     # kevent(kq, change, 1, event, 1, timeout)
     mov %r12d, %edi
     lea change(%rip), %rsi
@@ -27,6 +30,7 @@ payload: .byte 1
     call_sys 560
     expect 0
 
+    mov $4, %r13d
     # write(pipes[1], payload, 1)
     mov pipes+4(%rip), %edi
     lea payload(%rip), %rsi
@@ -34,21 +38,26 @@ payload: .byte 1
     call_sys 4
     expect 1
 
+    mov $5, %r13d
     # kevent(kq, NULL, 0, event, 1, timeout)
     mov %r12d, %edi
     xor %esi, %esi
     xor %edx, %edx
     call_sys 560
     expect 1
+    mov $6, %r13d
     cmpq $1, event+16(%rip)
     jne fail
+    mov $7, %r13d
     cmpq $42, event+24(%rip)
     jne fail
 
+    mov $8, %r13d
     # kevent(kq, NULL, 0, event, 1, timeout)
     call_sys 560
     expect 0
 
+    mov $9, %r13d
     # kevent(kq, change, 1, event, 1, timeout)
     movw $-11, change+8(%rip)
     movw $0x11, change+10(%rip)
@@ -57,9 +66,11 @@ payload: .byte 1
     mov $1, %edx
     call_sys 560
     expect 1
+    mov $10, %r13d
     cmpw $-11, event+8(%rip)
     jne fail
 
+    mov $11, %r13d
     # freebsd11_kevent(kq, change, 1, event, 1, timeout)
     movw $-7, change+8(%rip)
     movl $0, change+12(%rip)
@@ -67,14 +78,18 @@ payload: .byte 1
     movq $1, timeout(%rip)
     call_sys 363
     expect 1
+    mov $12, %r13d
     cmpw $-7, event+8(%rip)
     jne fail
+    mov $13, %r13d
     cmpq $1, event+16(%rip)
     jl fail
 
+    mov $14, %r13d
     # close(kq)
     close_fd %r12d
 
+    mov $15, %r13d
     # kevent(kq, change, 1, event, 1, timeout)
     expect_error 560, 9
     jmp success
