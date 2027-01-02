@@ -70,6 +70,13 @@ payload: .byte 1
     lea change(%rip), %rsi
     mov $1, %edx
     poll_events 560
+    expect 0
+
+    # Trigger the registered user event.
+    movw $0, change+10(%rip)
+    lea change(%rip), %rsi
+    mov $1, %edx
+    poll_events 560
     expect 1
     mov $10, %r13d
     cmpw $-11, event+8(%rip)
@@ -78,6 +85,7 @@ payload: .byte 1
     mov $11, %r13d
     # freebsd11_kevent(kq, change, 1, event, 1, timeout)
     movw $-7, change+8(%rip)
+    movw $0x11, change+10(%rip)
     movl $0, change+12(%rip)
     movq $1, change+16(%rip)
     movq $1, timeout(%rip)

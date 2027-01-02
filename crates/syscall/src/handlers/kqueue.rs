@@ -82,6 +82,7 @@ fn change(queue: &mut Queue, bytes: [u8; 64], flags: u16) -> Result<(), i32> {
     let id = u64::from_ne_bytes(bytes[..8].try_into().unwrap());
     let filter = i16::from_ne_bytes(bytes[8..10].try_into().unwrap());
     let key = (id, filter);
+    let new_user = filter == USER && !queue.notes.contains_key(&key);
     let fflags = u32::from_ne_bytes(bytes[12..16].try_into().unwrap());
 
     if flags & DELETE != 0 {
@@ -166,7 +167,8 @@ fn change(queue: &mut Queue, bytes: [u8; 64], flags: u16) -> Result<(), i32> {
     if filter == USER {
         let old = u32::from_ne_bytes(note.bytes[12..16].try_into().unwrap());
         let result = kevent::user_flags(old, fflags);
-        note.pending |= fflags & NOTE_TRIGGER != 0;
+        // FreeBSD applies NOTE_TRIGGER when updating an existing user event.
+        note.pending |= !new_user && fflags & NOTE_TRIGGER != 0;
 
         note.bytes[12..16].copy_from_slice(&result.to_ne_bytes());
     }
