@@ -230,7 +230,7 @@ pub fn execve(args: [u64; 6]) -> SyscallResult {
     let path = std::ffi::OsStr::from_bytes(name.to_bytes());
     let data = std::fs::read(path)
         .map_err(|error| errno::translate(error.raw_os_error().unwrap_or(libc::EIO)))?;
-    bsdonlinux_elf::Elf::parse(&data).map_err(|_| libc::ENOEXEC)?;
+    bsdonlinux_elf::Elf::parse(&data).map_err(|_| errno::ENOEXEC)?;
 
     unsafe {
         linux::syscall(

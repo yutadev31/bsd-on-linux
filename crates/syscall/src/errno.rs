@@ -3,6 +3,7 @@ use nix::libc;
 use crate::{SyscallResult, SyscallReturn};
 
 pub const EIO: i32 = 5;
+pub const ENOEXEC: i32 = 8;
 pub const EINVAL: i32 = 22;
 pub const EMLINK: i32 = 31;
 pub const EOPNOTSUPP: i32 = 45;
