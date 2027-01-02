@@ -13,12 +13,15 @@ fn create(number: i64, mut args: Args) -> SyscallResult {
 pub fn socket(args: Args) -> SyscallResult {
     create(libc::SYS_socket, args)
 }
+
 pub fn socketpair(args: Args) -> SyscallResult {
     create(libc::SYS_socketpair, args)
 }
+
 pub fn listen(args: Args) -> SyscallResult {
     unsafe { linux::syscall(libc::SYS_listen, args) }
 }
+
 pub fn shutdown(args: Args) -> SyscallResult {
     unsafe { linux::syscall(libc::SYS_shutdown, args) }
 }
@@ -60,9 +63,11 @@ fn send(number: i64, mut args: Args, index: usize) -> SyscallResult {
 pub fn bind(args: Args) -> SyscallResult {
     send(libc::SYS_bind, args, 1)
 }
+
 pub fn connect(args: Args) -> SyscallResult {
     send(libc::SYS_connect, args, 1)
 }
+
 pub fn sendto(mut args: Args) -> SyscallResult {
     args[3] = flags::message_to_linux(args[3] as u32)?;
     send(libc::SYS_sendto, args, 4)
@@ -98,12 +103,15 @@ fn receive(number: i64, mut args: Args, index: usize) -> SyscallResult {
 pub fn accept(args: Args) -> SyscallResult {
     receive(libc::SYS_accept, args, 1)
 }
+
 pub fn getsockname(args: Args) -> SyscallResult {
     receive(libc::SYS_getsockname, args, 1)
 }
+
 pub fn getpeername(args: Args) -> SyscallResult {
     receive(libc::SYS_getpeername, args, 1)
 }
+
 pub fn recvfrom(mut args: Args) -> SyscallResult {
     args[3] = flags::message_to_linux(args[3] as u32)?;
     receive(libc::SYS_recvfrom, args, 4)
@@ -249,6 +257,7 @@ fn message(args: Args, receive: bool) -> SyscallResult {
 pub fn sendmsg(args: Args) -> SyscallResult {
     message(args, false)
 }
+
 pub fn recvmsg(args: Args) -> SyscallResult {
     message(args, true)
 }
