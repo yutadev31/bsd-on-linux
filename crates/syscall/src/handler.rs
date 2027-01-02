@@ -20,7 +20,8 @@ use crate::{
 pub(super) struct ThreadState {
     host_fs: usize,
     host_stack: AtomicUsize,
-    selector: AtomicU8,
+    pub(super) selector: AtomicU8,
+    pub(super) guest_fs: AtomicUsize,
 }
 
 impl ThreadState {
@@ -32,6 +33,7 @@ impl ThreadState {
             host_fs,
             host_stack: AtomicUsize::new(0),
             selector: AtomicU8::new(0),
+            guest_fs: AtomicUsize::new(0),
         }
     }
 
@@ -64,13 +66,19 @@ std::arch::global_asm!(
 "trampoline:",
 "push rbx",
 "rdfsbase rbx",
+"mov gs:[{guest_fs}], rbx",
 "mov rax, gs:[0]",
+"mov byte ptr gs:[{selector}], {allow}",
 "wrfsbase rax",
 "call {handler}",
 "wrfsbase rbx",
+"mov byte ptr gs:[{selector}], al",
 "pop rbx",
 "ret",
 handler = sym handler,
+selector = const std::mem::offset_of!(ThreadState, selector),
+allow = const SysCallUserDispatchFastSwitch::Allow as u8,
+guest_fs = const std::mem::offset_of!(ThreadState, guest_fs),
 );
 
 unsafe extern "C" {
@@ -83,12 +91,7 @@ static REGION_SIZE: AtomicUsize = AtomicUsize::new(0);
 
 const REGISTERS: [i32; 6] = [REG_RDI, REG_RSI, REG_RDX, REG_R10, REG_R8, REG_R9];
 
-extern "C" fn handler(_signal: c_int, info: *mut siginfo_t, context: *mut c_void) {
-    state().selector.store(
-        SysCallUserDispatchFastSwitch::Allow as u8,
-        Ordering::Relaxed,
-    );
-
+extern "C" fn handler(_signal: c_int, info: *mut siginfo_t, context: *mut c_void) -> u8 {
     let number = unsafe { (*info).si_syscall() } as u64;
     let mut args = [0; 6];
 
@@ -107,7 +110,7 @@ extern "C" fn handler(_signal: c_int, info: *mut siginfo_t, context: *mut c_void
             // Return through sigreturn before resuming the host thread.
             regs[libc::REG_RIP as usize] = entry as *const () as i64;
             regs[libc::REG_RSP as usize] = stack as i64;
-            return;
+            return SysCallUserDispatchFastSwitch::Allow as u8;
         }
     };
 
@@ -126,7 +129,7 @@ extern "C" fn handler(_signal: c_int, info: *mut siginfo_t, context: *mut c_void
         }
     }
 
-    block_dispatch();
+    SysCallUserDispatchFastSwitch::Block as u8
 }
 
 pub fn init_syscall_dispatch(
@@ -147,7 +150,8 @@ pub fn init_syscall_dispatch(
                 extern "C" fn(i32, *mut siginfo_t, *mut c_void),
             >(trampoline)
         }),
-        SaFlags::SA_SIGINFO,
+        // A guest signal can interrupt a blocking syscall and issue its own syscalls.
+        SaFlags::SA_SIGINFO | SaFlags::SA_NODEFER,
         SigSet::empty(),
     );
 
