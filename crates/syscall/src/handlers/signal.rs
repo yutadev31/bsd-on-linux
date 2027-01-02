@@ -2,13 +2,31 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use nix::libc;
 
-use super::process::freebsd_signal;
 use crate::{
     SyscallResult, errno,
     guest::copy,
     handler::{RESTORER, ThreadState},
     linux,
 };
+
+pub(super) const fn freebsd_signal(signal: i32) -> i32 {
+    match signal {
+        7 => 10,
+        10 => 30,
+        12 => 31,
+        16 => 23,
+        29 => 16,
+        17..=22 => signal + 3,
+        23 => 16,
+        30 => 19,
+        31 => 12,
+        // Reserve the first application real-time signal for FreeBSD SIGINFO.
+        34 => 29,
+        35..=64 => signal + 30,
+        32..=33 => signal + 31,
+        _ => signal,
+    }
+}
 
 fn linux_signal(signal: i32) -> Option<i32> {
     (1..=64).find(|&host| freebsd_signal(host) == signal)
