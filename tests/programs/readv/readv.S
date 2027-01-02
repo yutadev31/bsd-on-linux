@@ -6,13 +6,14 @@ payload: .ascii "abcd"
 
 .include "pipe.inc"
 
+    # write(pipes[1], payload, 4)
     mov pipes+4(%rip), %edi
     lea payload(%rip), %rsi
     mov $4, %edx
     call_sys 4
     expect 4
 
-    # readv with a partial second buffer
+    # readv(pipes[0], vectors, 2)
     mov pipes(%rip), %edi
     lea vectors(%rip), %rsi
     mov $2, %edx

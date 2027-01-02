@@ -5,7 +5,7 @@ vectors: .quad first, 2, second, 2
 
 .include "file.inc"
 
-    # pwritev above 4 GiB
+    # pwritev(source_fd, vectors, 2, 0x100000001)
     mov %r12d, %edi
     lea vectors(%rip), %rsi
     mov $2, %edx
@@ -16,7 +16,7 @@ vectors: .quad first, 2, second, 2
     movw $0, first(%rip)
     movw $0, second(%rip)
 
-    # preadv from the same offset
+    # preadv(source_fd, vectors, 2, 0x100000001)
     mov %r12d, %edi
     lea vectors(%rip), %rsi
     mov $2, %edx
@@ -28,23 +28,25 @@ vectors: .quad first, 2, second, 2
     cmpw $0x6463, second(%rip)
     jne fail
 
+    # lseek(source_fd, 0, SEEK_CUR)
     mov %r12d, %edi
     xor %esi, %esi
     mov $1, %edx
     call_sys 478
     expect 0
 
-    # Negative offsets must fail with EINVAL.
+    # preadv(source_fd, vectors, 2, -1)
     mov %r12d, %edi
     lea vectors(%rip), %rsi
     mov $2, %edx
     mov $-1, %r10
-    expect_error 289, 22
+    expect_error 289, 22 # EINVAL
 
+    # pwritev(source_fd, vectors, 2, -1)
     mov %r12d, %edi
     lea vectors(%rip), %rsi
     mov $2, %edx
     mov $-1, %r10
-    expect_error 290, 22
+    expect_error 290, 22 # EINVAL
 
     jmp success
