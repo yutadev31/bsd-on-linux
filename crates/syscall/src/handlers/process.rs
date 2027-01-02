@@ -1,6 +1,7 @@
 use nix::libc::{self, SYS_exit_group, SYS_fork, SYS_getrandom};
 use std::sync::atomic::Ordering;
 
+use super::signal::freebsd_signal;
 use crate::{SyscallResult, SyscallReturn, errno, guest::copy, handler, linux};
 
 pub fn issetugid() -> SyscallResult {
@@ -82,25 +83,6 @@ pub fn wait4(args: [u64; 6]) -> SyscallResult {
     }
 
     errno::from_linux(child as u64)
-}
-
-pub(super) const fn freebsd_signal(signal: i32) -> i32 {
-    match signal {
-        7 => 10,
-        10 => 30,
-        12 => 31,
-        16 => 23,
-        29 => 16,
-        17..=22 => signal + 3,
-        23 => 16,
-        30 => 19,
-        31 => 12,
-        // Reserve the first application real-time signal for FreeBSD SIGINFO.
-        34 => 29,
-        35..=64 => signal + 30,
-        32..=33 => signal + 31,
-        _ => signal,
-    }
 }
 
 pub fn exit(args: [u64; 6]) -> ! {
