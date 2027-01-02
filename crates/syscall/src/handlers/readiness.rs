@@ -1,9 +1,9 @@
 use nix::libc;
 
 use super::signal;
-use crate::{SyscallResult, errno, guest::copy, linux};
+use crate::{SyscallResult, errno, flags, guest::copy, linux};
 
-fn wait_mask(address: u64, saved: &libc::sigset_t) -> Result<u64, i32> {
+pub(super) fn wait_mask(address: u64, saved: &libc::sigset_t) -> Result<u64, i32> {
     // The SIGSYS handler runs with a different mask from the interrupted guest.
     if address == 0 {
         return Ok(unsafe { *std::ptr::from_ref(saved).cast::<u64>() });
@@ -99,9 +99,6 @@ fn poll_wait(args: [u64; 6], saved: &libc::sigset_t, mut time: Option<[i64; 2]>)
         .map_err(|_| errno::translate(libc::ENOMEM))?;
     descriptors.resize(size, 0);
 
-    // FreeBSD POLLWRBAND occupies the Linux POLLWRNORM bit.
-    const WRBAND: i16 = 0x100;
-
     let mut original_events = Vec::new();
     original_events
         .try_reserve_exact(count as usize)
@@ -113,13 +110,7 @@ fn poll_wait(args: [u64; 6], saved: &libc::sigset_t, mut time: Option<[i64; 2]>)
         for fd in descriptors.chunks_exact_mut(8) {
             let events = i16::from_ne_bytes([fd[4], fd[5]]);
             original_events.push(events);
-            let mut host = events & 0xff;
-
-            if events & WRBAND != 0 {
-                host |= libc::POLLWRBAND;
-            }
-
-            fd[4..6].copy_from_slice(&host.to_ne_bytes());
+            fd[4..6].copy_from_slice(&flags::poll::to_linux(events).to_ne_bytes());
         }
     }
 
@@ -139,14 +130,8 @@ fn poll_wait(args: [u64; 6], saved: &libc::sigset_t, mut time: Option<[i64; 2]>)
 
     for (fd, original) in descriptors.chunks_exact_mut(8).zip(original_events) {
         let events = i16::from_ne_bytes([fd[6], fd[7]]);
-        let mut guest = events & 0xff;
-
-        if events & libc::POLLWRBAND != 0 {
-            guest |= WRBAND;
-        }
-
         fd[4..6].copy_from_slice(&original.to_ne_bytes());
-        fd[6..8].copy_from_slice(&guest.to_ne_bytes());
+        fd[6..8].copy_from_slice(&flags::poll::to_freebsd(events).to_ne_bytes());
     }
 
     if count != 0 {

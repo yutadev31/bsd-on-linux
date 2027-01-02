@@ -12,17 +12,20 @@ lock:
 .include "check.inc"
 
     # Open a private file and acquire a write lock before forking.
+    # open(file, O_RDWR | O_CREAT | O_EXCL, 0600)
     lea file(%rip), %rdi
     mov $0xa02, %esi
     mov $0600, %edx
     call_sys 5
     mov %eax, %r12d
 
+    # fcntl(fd, F_SETLK, lock)
     mov %r12d, %edi
     mov $12, %esi
     lea lock(%rip), %rdx
     call_sys 92
 
+    # getpid()
     call_sys 20
     mov %eax, %r13d
     fork_child
@@ -30,6 +33,7 @@ lock:
 
 child:
     # Query a conflicting read lock over the entire file.
+    # fcntl(fd, F_GETLK, lock)
     movq $0, lock(%rip)
     movq $0, lock+8(%rip)
     movw $1, lock+20(%rip)

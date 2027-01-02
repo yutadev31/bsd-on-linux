@@ -18,13 +18,19 @@
 .endm
 
 .macro close_fd fd
+
+    # close(\fd)
     mov \fd, %edi
     call_sys 6
 .endm
 
 .text
 fail:
+.ifdef use_failure_register
+    mov %r13d, %edi
+.else
     mov $1, %edi
+.endif
     jmp finish
 success:
     xor %edi, %edi
@@ -36,3 +42,6 @@ finish:
 
 .global _start
 _start:
+.ifdef use_failure_register
+    mov $1, %r13d
+.endif

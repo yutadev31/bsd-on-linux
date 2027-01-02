@@ -5,7 +5,7 @@ use nix::{
     libc::{SYS_close, SYS_open},
 };
 
-use crate::{SyscallResult, errno, flags, guest::copy, linux};
+use crate::{SyscallResult, errno, flags, guest::copy, handlers, linux};
 
 pub fn open(mut args: [u64; 6]) -> SyscallResult {
     args[1] = flags::open::to_linux(args[1] as u32)? as u64;
@@ -48,6 +48,7 @@ fn translate_open_error(result: SyscallResult, dirfd: u64, path: u64, flags: u64
 }
 
 pub fn close(args: [u64; 6]) -> SyscallResult {
+    handlers::kqueue::close(args[0] as i32)?;
     unsafe { linux::syscall(SYS_close, args) }
 }
 
@@ -67,16 +68,12 @@ pub fn fcntl(mut args: [u64; 6]) -> SyscallResult {
         0 => libc::F_DUPFD,
         1 => libc::F_GETFD,
         2 => {
-            if value & 4 != 0 {
-                return Err(errno::EOPNOTSUPP);
-            }
-
+            flags::fcntl::validate_descriptor(value)?;
             libc::F_SETFD
         }
         3 => libc::F_GETFL,
         4 => {
-            // Only mutable status flags participate in F_SETFL.
-            args[2] = flags::open::to_linux(value as u32 & 0x1004c)? as u64;
+            args[2] = flags::fcntl::status_to_linux(value as u32)? as u64;
             libc::F_SETFL
         }
         5 => libc::F_GETOWN,
@@ -165,13 +162,7 @@ fn record_lock(mut args: [u64; 6], command: i32) -> SyscallResult {
 }
 
 pub fn pipe2(mut args: [u64; 6]) -> SyscallResult {
-    let options = args[1] as u32;
-
-    if options & !(0x0000_0004 | 0x0010_0000) != 0 {
-        return Err(errno::EINVAL);
-    }
-
-    args[1] = flags::open::to_linux(options)? as u64;
+    args[1] = flags::pipe2::to_linux(args[1] as u32)? as u64;
 
     // Linux closes both descriptors if copying the pair to the guest fails.
     unsafe { linux::syscall(libc::SYS_pipe2, args) }

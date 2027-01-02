@@ -131,7 +131,7 @@ pub fn thr_new(args: [u64; 6]) -> SyscallResult {
     errno::from_linux(0)
 }
 
-pub fn exit(address: u64) -> DispatchOutcome {
+pub fn thr_exit(address: u64) -> DispatchOutcome {
     if address != 0 && copy(address, &mut 1u64.to_ne_bytes(), true).is_ok() {
         let _ = umtx_op([address, 3, i32::MAX as u64, 0, 0, 0]);
     }
@@ -199,16 +199,8 @@ pub fn umtx_op(args: [u64; 6]) -> SyscallResult {
         if length == 24 {
             let flags = u32::from_ne_bytes(time[16..20].try_into().unwrap());
             let clock = u32::from_ne_bytes(time[20..].try_into().unwrap());
-            if flags > 1 || !matches!(clock, 0 | 4) {
-                return Err(errno::EINVAL);
-            }
 
-            if flags == 1 {
-                command = libc::FUTEX_WAIT_BITSET;
-                if clock == 0 {
-                    command |= libc::FUTEX_CLOCK_REALTIME;
-                }
-            }
+            command = crate::flags::umtx_op::wait_to_linux(flags, clock)?;
         }
     }
 

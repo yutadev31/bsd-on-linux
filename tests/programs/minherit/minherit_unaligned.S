@@ -2,6 +2,7 @@
 .include "check.inc"
 
     # Map two private anonymous pages.
+    # mmap(NULL, 8192, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0)
     xor %edi, %edi
     mov $8192, %esi
     mov $3, %edx
@@ -14,6 +15,7 @@
     movb $42, 4096(%r12)
 
     # The unaligned range touches both pages.
+    # minherit(base + 1, 4096, INHERIT_ZERO)
     lea 1(%r12), %rdi
     mov $4096, %esi
     mov $3, %edx

@@ -35,10 +35,7 @@ pub fn mmap(mut args: [u64; 6]) -> SyscallResult {
 }
 
 pub fn mprotect(mut args: [u64; 6]) -> SyscallResult {
-    if args[2] & !7 != 0 {
-        return Err(libc::EINVAL);
-    }
-
+    crate::flags::mprotect::validate(args[2])?;
     round_page_range(&mut args)?;
     unsafe { linux::syscall(libc::SYS_mprotect, args) }
 }

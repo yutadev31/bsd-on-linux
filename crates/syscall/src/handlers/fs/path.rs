@@ -59,14 +59,8 @@ pub fn renameat(mut args: [u64; 6]) -> SyscallResult {
 }
 
 pub fn unlinkat(mut args: [u64; 6]) -> SyscallResult {
-    const AT_REMOVEDIR: u32 = 0x800;
-
     args[0] = flags::fstatat::dirfd_to_linux(args[0] as i32) as u64;
-    args[2] = match args[2] as u32 {
-        0 => 0,
-        AT_REMOVEDIR => libc::AT_REMOVEDIR as u64,
-        _ => return Err(errno::EINVAL),
-    };
+    args[2] = flags::unlinkat::to_linux(args[2] as u32)? as u64;
 
     unsafe { linux::syscall(libc::SYS_unlinkat, args) }
 }

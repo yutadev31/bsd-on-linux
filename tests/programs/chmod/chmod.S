@@ -3,6 +3,7 @@ buffer: .zero 1024
 
 .include "file.inc"
 
+    # chmod(source, 0640)
     lea source(%rip), %rdi
     mov $0640, %esi
     call_sys 15
